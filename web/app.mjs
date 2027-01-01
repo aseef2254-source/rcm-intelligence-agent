@@ -19,7 +19,7 @@ async function refresh(silent=false){
 }
 function render(){
  if(!snapshot)return;
- $('transport-mode').textContent=snapshot.transport==='browser-ui'?'Transport: restricted Chromium browser UI — opens source records, fills approved marker forms and reopens receipts.':'Transport: local simulator API. Browser-operated mode is available with npm run start:browser.';
+ $('transport-mode').textContent=snapshot.transport==='browser-ui'?'Transport: restricted Chromium browser UI — semantic navigation; opens source records, fills approved marker forms and reopens receipts.':'Transport: local simulator API. Browser-operated mode is available with npm run start:browser.';
  const scenario=snapshot.scenario;$('scenario-panel').hidden=!scenario;
  if(scenario){const detail=$('scenario-detail');detail.replaceChildren(el('h3',scenario.date+' · '+scenario.title),el('p','Stage '+(scenario.stage+1)+' of '+scenario.total+' · fictional clock (UTC)','meta'));const events=el('ul');for(const e of scenario.events)events.append(el('li',e));detail.append(events,el('div',scenario.stale?'Previous worklist is stale. Scan this stage before reviewing tasks.':'Current stage scanned. Review tasks or advance to the next workday.','callout'));if(reportScenarioDate!==scenario.date){reportScenarioDate=scenario.date;$('report-date').value=scenario.date;loadReport();}}
  const scope=$('workspace').value;

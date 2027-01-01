@@ -30,11 +30,11 @@ if(args.some(a=>!['--scenario','--open','--help','--browser','--visible','--ai']
   }
   if(!browserMode||adapter){
   const advisoryTransport=aiMode?(await import('../src/reasoning-agent.mjs')).paidInvestigationTransport({apiKey:process.env.OPENAI_API_KEY,enabled:true}):undefined;
-  const server=makeServer({advisoryMode:aiMode?'model':'rehearsal',advisoryTransport,store:new RuntimeStore(file),scenarioMode,enableScheduler:!scenarioMode,...(browserMode?{adapterFor:()=>adapter,transport:'browser-ui'}:{})});
+  const server=makeServer({advisoryMode:aiMode?'model':'rehearsal',advisoryTransport,store:new RuntimeStore(file),scenarioMode,portalLayout:browserMode?'adaptive':'classic',enableScheduler:!scenarioMode,...(browserMode?{adapterFor:()=>adapter,transport:'browser-ui'}:{})});
   server.once('error',async e=>{await context?.close();await browser?.close();console.error(e.code==='EADDRINUSE'?'That local port is in use. Close the other simulator or choose an unused PORT.':'Could not start the local simulator.');process.exitCode=1;});
   server.listen(port,'127.0.0.1',()=>{
    const url='http://127.0.0.1:'+port;
-   console.log('RCM Intelligence Agent 2.1 — FICTIONAL DATA ONLY\nOpen '+url+'\nMode: '+(scenarioMode?'Multi-day replay':'Operations console')+'\nTransport: '+(browserMode?'Restricted Chromium browser UI':'Local simulator API')+'\nAdvisory: '+(aiMode?'Paid model mode (max 12 calls per server session; only explicit investigation requests)':'Offline rehearsal; no API key required')+'\nPress Ctrl+C to stop.');
+   console.log('RCM Intelligence Agent 2.2 — FICTIONAL DATA ONLY\nOpen '+url+'\nMode: '+(scenarioMode?'Multi-day replay':'Operations console')+'\nTransport: '+(browserMode?'Restricted Chromium browser UI':'Local simulator API')+'\nAdvisory: '+(aiMode?'Paid model mode (max 12 calls per server session; only explicit investigation requests)':'Offline rehearsal; no API key required')+'\nPress Ctrl+C to stop.');
    if(args.includes('--open')){
     const platform=process.platform;const cmd=platform==='win32'?'explorer.exe':platform==='darwin'?'open':'xdg-open';
     try{const child=spawn(cmd,[url],{stdio:'ignore',windowsHide:true,detached:true});child.on('error',()=>console.log('Open the URL manually in your browser.'));child.unref();}catch{console.log('Open the URL manually in your browser.');}

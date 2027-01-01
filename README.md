@@ -1,8 +1,12 @@
 # RCM Intelligence Agent
 
-**Version 2.1.0 — policy evidence research rehearsal**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 2.2.0 — semantic browser operation**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Semantic browser operation (v2.2)
+
+The restricted Chromium execution transport reads visible, accessible links and labeled evidence tables rather than relying on the JSON record panel or machine-only selectors. Two original fictional layouts exercise reordered fields, renamed labels, a revised list layout, and alternate form labels. Unknown/missing/duplicate fields and unexpected links or controls stop the operation. The approved marker form uses a one-use, exact-record and exact-operation POST permit in addition to the existing server-side approval, fingerprint and receipt checks. Scenario browser mode changes layout across fictional workdays. No arbitrary websites, real accounts, credentials, desktop control, or clinical/financial actions are enabled. The older read-only portal demo remains available for compatibility with the classic UI.
 
 ## Policy evidence research (v2.1)
 

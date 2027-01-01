@@ -1,3 +1,4 @@
+import {executeApproved} from '../src/execution.mjs';
 // Real Chromium test of the agent (not merely a browser displaying the console).
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ const {chromium}=createRequire(import.meta.url)('playwright');
 const dir=await mkdtemp(join(tmpdir(),'rcm-browser-execution-'));
 const store=new RuntimeStore(join(dir,'state.json')),portalStore=new RuntimeStore(join(dir,'portal.json'));
 let adapter,browser,context,consolePage;
-const server=makeServer({store,portalStore,scenarioMode:true,transport:'browser-ui',adapterFor:()=>adapter});
+const server=makeServer({store,portalStore,scenarioMode:true,portalLayout:'adaptive',transport:'browser-ui',adapterFor:()=>adapter});
 try{
  await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok)});
  const origin='http://127.0.0.1:'+server.address().port;
@@ -82,6 +83,9 @@ try{
  await consolePage.getByRole('button',{name:'Discover & scan'}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Current stage scanned')&&document.querySelector('#queue').textContent.includes('SIM-113'));
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
+ await adapter.readRecord('SIM-101');
+ assert.equal(await page.locator('pre[data-synthetic-record]').count(),0);
+ assert.equal(await page.getByRole('table',{name:'Visible record details'}).count(),1);
  await consolePage.locator('#prevention').getByText('Rejection reason: provider identifier missing',{exact:true}).waitFor();
  await consolePage.locator('#prevention').getByText(/New to observed history: SIM-113/).waitFor();
  await consolePage.getByRole('button',{name:/Investigate simulated denial/}).click();
@@ -107,5 +111,27 @@ try{
  assert.equal(managed.strategy,'portfolio');assert.equal(managed.limit,1);assert.equal(managed.operationsPlan.status,'available');assert.ok(managed.counts.investigated<=1);
  await consolePage.locator('#operations-manager').getByText(/Last managed plan/).waitFor();
  assert.equal(traffic.filter(r=>r.method==='POST').length,1);
+ // A second controlled marker proves renamed controls in the revised layout work.
+ const revisedState=await store.read();
+ const revisedTask=revisedState.work.tasks.find(t=>t.status==='proposed'&&!t.blocked&&t.evidence.length===1);
+ assert.ok(revisedTask);
+ const revisedToken=revisedState.work.audit.findLast(e=>e.taskId===revisedTask.id&&e.event==='proposal_created').id;
+ const revisedResult=await executeApproved({store,adapter,id:revisedTask.id,token:revisedToken,note:'Approved fictional revised-layout marker',now:'2027-01-02T08:00:00Z'});
+ assert.equal(revisedResult.kind,'execution_verified');
+ assert.equal((await portalStore.read()).portalReceipts.length,2);
+ assert.equal(traffic.filter(r=>r.method==='POST').length,2);
+ // Inject ambiguous and unrecognized visible UI in the test fixture only.
+ const duplicate=async route=>{const response=await route.fetch();const body=(await response.text()).replace('</ul>','<li><a href="/portal/record/SIM-101">SIM-101</a></li></ul>');await route.fulfill({response,body});};
+ await page.route(origin+'/portal',duplicate);
+ await assert.rejects(adapter.readRecord('SIM-101'),/Ambiguous or unexpected visible record link/);
+ await page.unroute(origin+'/portal',duplicate);
+ const wrongLabel=async route=>{const response=await route.fetch();const body=(await response.text()).replace('Claim reference','Unknown record label');await route.fulfill({response,body});};
+ await page.route(origin+'/portal/record/SIM-101',wrongLabel);
+ await assert.rejects(adapter.readRecord('SIM-101'),/Unknown or duplicate visible evidence field/);
+ await page.unroute(origin+'/portal/record/SIM-101',wrongLabel);
+ // Browser context refuses an unarmed POST even though the endpoint itself is allowlisted.
+ await adapter.readRecord('SIM-101');
+ const rejected=await page.evaluate(async()=>{try{await fetch('/portal/record/SIM-101/marker',{method:'POST',body:'operationId=00000000-0000-4000-8000-000000000000'});return false;}catch{return true;}});
+ assert.equal(rejected,true);assert.equal((await portalStore.read()).portalReceipts.length,2);
  console.log('Real Chromium browser-only source navigation, native approved form submission, separate receipt re-open, unchanged claim, next-stage scan and repeat-safe workload handoff passed.');
 }finally{await consolePage?.close();await context?.close();await browser?.close();if(server.listening)await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});}

@@ -11,7 +11,8 @@ import {runDailyWork} from './daily-workload.mjs';
 import {tick} from './runtime.mjs';
 const routes = { '/': ['../web/index.html','text/html'], '/app.mjs':['../web/app.mjs','text/javascript'], '/style.css':['../web/style.css','text/css'], '/src/engine.mjs':['./engine.mjs','text/javascript'], '/src/fixtures.mjs':['./fixtures.mjs','text/javascript'], '/src/discovery.mjs':['./discovery.mjs','text/javascript'] };
 const port=Number(process.env.PORT||4173);
-export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),portalStore=new RuntimeStore(store.path+'.portal.json'),enableScheduler=false,scenarioMode=false,adapterFor=origin=>new HttpPortalAdapter(origin),transport='local-api',advisoryMode='rehearsal',advisoryTransport,now=()=>new Date().toISOString()}={}){
+export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),portalStore=new RuntimeStore(store.path+'.portal.json'),enableScheduler=false,scenarioMode=false,portalLayout='classic',adapterFor=origin=>new HttpPortalAdapter(origin),transport='local-api',advisoryMode='rehearsal',advisoryTransport,now=()=>new Date().toISOString()}={}){
+ if(!['classic','revised','adaptive'].includes(portalLayout))throw Error('Unknown fictional portal layout');
  if(!['rehearsal','model'].includes(advisoryMode)||advisoryMode==='model'&&typeof advisoryTransport!=='function')throw Error('Model mode requires explicit advisory transport');
  if(scenarioMode&&enableScheduler)throw Error('Scenario replay uses manual scans; scheduler disabled');
  const server=createServer(async (req,res)=>{
@@ -26,7 +27,7 @@ export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE|
    catch{res.writeHead(500);res.end('Scenario ledger unavailable');return;}
   }
   if(await serveRuntime(req,res,path,{store,adapterFor,now:effectiveNow,schedulerEnabled:enableScheduler,scenario,portalStore,transport,advisoryMode,advisoryTransport}))return;
-  if(await servePortal(req,res,path,{store,portalStore,now:effectiveNow,scenarioMode}))return;
+  if(await servePortal(req,res,path,{store,portalStore,now:effectiveNow,scenarioMode,portalLayout}))return;
   const entry=routes[path];
   if(req.method!=='GET'||!entry){res.writeHead(404);res.end('Not found');return;}
   try {const bytes=await readFile(new URL(entry[0],import.meta.url));res.writeHead(200,{'Content-Type':entry[1]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'"});res.end(bytes);}
