@@ -11,3 +11,6 @@
 #scenario-panel .detail-body{padding-top:8px}#scenario-panel .detail-body ul{font-size:13px;line-height:1.6}
 
 .quick-start{margin-bottom:18px}.quick-start summary{padding:14px 18px;cursor:pointer;font-weight:650}.quick-start .detail-body{padding-top:0}.quick-start ol{margin-top:0}
+
+#adaptive-lab .filters label{min-width:0;max-width:100%}#adaptive-case{width:min(100%,440px);max-width:100%;min-width:0}#adaptive-limit{max-width:100%}#adaptive-result{overflow-wrap:anywhere;padding-inline:0}
+@media(max-width:760px){#adaptive-lab .filters label:first-child{flex:0 0 100%}#adaptive-case{width:100%}#adaptive-lab .filters button{max-width:100%;white-space:normal}}
