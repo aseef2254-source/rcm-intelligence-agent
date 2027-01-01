@@ -1,8 +1,14 @@
 # RCM Intelligence Agent
 
-**Version 1.4.0 — daily workload manager**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 1.5.0 — quality control and bounded self-correction**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Quality control (v1.5)
+
+A separate deterministic verifier checks the current exact fictional fixture, workspace, source revision, proposal token, evidence digest, complete unique record visits, final-step consistency, permitted action, required human review, and explicit uncertainty. A recommendation that simultaneously marks the source incomplete is held. It is not an independent clinical or payer-policy expert and a pass does not establish claim correctness or permission to execute.
+
+An unverified advisory is hidden and places the current proposal on quality hold. Approval and a new simulator marker are blocked until a fresh investigation passes for the affected mode, or the supervisor returns the task for follow-up. Receipt verification is still available. An unchanged valid cache is reused; a bad or legacy offline trace can be replaced by a fresh bounded rehearsal on the next workload run. Both the hold and successful repair remain in the audit log. A model investigation is never automatically retried, and no paid transport is used by the workload. Explicit model investigation may be run again by the operator. Manual review without any advisory remains possible; this is not an enforced production QA process.
 
 ## Daily workload manager (v1.4)
 

@@ -1,3 +1,4 @@
+import {qualityToken,evidenceDigest,verifyAdvisory,currentQuality} from './quality-control.mjs';
 // Bounded, read-only investigation: the decision transport can choose the
 // order of synthetic record visits and advisory action, never arbitrary URLs,
 // writes, payer rules, approval, clinical advice, or actual patient data.
@@ -13,7 +14,7 @@ const UNCERTAINTY=['payer_rule_unverified','source_incomplete','needs_human_revi
 const keys=['action','decision','evidenceIds','recordId','requiresReview','uncertainty'];
 const exactKeys=x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys.join(',');
 const sameSet=(a,b)=>Array.isArray(a)&&a.length===b.length&&new Set(a).size===a.length&&a.every(x=>b.includes(x));
-export const investigationToken=(task,audit)=>['proposed','open'].includes(task?.status)&&(task.status==='proposed'||task.blocked)?audit.findLast(e=>e.taskId===task.id&&['source_discovered','source_changed','proposal_created'].includes(e.event))?.id??null:null;
+export const investigationToken=qualityToken;
 const stageFrom=revision=>typeof revision==='string'&&/^demo-stage-[0-3]$/.test(revision)?Number(revision.at(-1)):-1;
 const sameRecord=(observed,expected)=>{try{return fingerprint(validateRecord(observed))===fingerprint(expected)}catch{return false}};
 function canonicalTask(task,stage,today){
@@ -78,18 +79,35 @@ export async function investigateSyntheticTask({task,stage,today,adapter,transpo
 // runtime operation using the browser while this investigation is in progress.
 export async function investigatePersisted(options){return options.store.exclusive(()=>investigateLocked(options));}
 // Internal composition primitive: caller must hold the runtime lock.
-export async function investigateLocked({store,adapter,id,token,now,transport=rehearsalTransport,mode='rehearsal',guard}){
+export async function investigateLocked({store,adapter,id,token,now,transport=rehearsalTransport,mode='rehearsal',guard,freshScan=false}){
  if(!['rehearsal','model'].includes(mode)||typeof transport!=='function'||mode==='model'&&transport===rehearsalTransport)throw Error('Model mode requires explicit model transport');
   await guard?.();const state=await store.read();
   const task=state.work.tasks.find(t=>t.id===id),stage=stageFrom(state.lastSourceRevision);
   if(state.active||!validStage(stage)||!Number.isSafeInteger(token)||investigationToken(task,state.work.audit)!==token)throw Error('Stale investigation token or active scan; refresh and scan first');
   if((state.executions||[]).some(j=>j.taskId===id&&j.status!=='verified'))throw Error('Execution receipt requires review first');
-  canonicalTask(task,stage,now.slice(0,10));
-  if(await adapter.readRevision()!==state.lastSourceRevision)throw Error('Stale source revision; rescan before investigation');
   const existing=state.work.audit.findLast(e=>e.event==='advisory_investigation'&&e.taskId===id&&e.advisory?.token===token&&e.advisory.revision===state.lastSourceRevision&&e.advisory.mode===mode);
-  if(existing)return {kind:'advisory_cached',state};
-  const result=await investigateSyntheticTask({task,stage,today:now.slice(0,10),adapter,transport,mode});
-  await guard?.();
-  const audit=state.work.audit,event={id:audit.length+1,event:'advisory_investigation',taskId:id,workspace:task.workspace,actor:mode==='model'?'model-advisory':'offline-rehearsal',note:'Read-only investigation completed; recommendation requires supervisor review.',at:now,advisory:{...result,token}};
-  const next={...state,work:{...state.work,audit:[...audit,event]}};await store.write(next);return {kind:'advisory_investigation',state:next};
+  let current=state;
+  const prior=currentQuality(state,task,mode);
+
+  const append=async(event,note,extra)=>{const audit=current.work.audit;current={...current,work:{...current.work,audit:[...audit,{id:audit.length+1,event,taskId:id,workspace:task.workspace,actor:'quality-verifier',note,at:now,...extra}]}};await store.write(current);};
+  const hold=async()=>append('quality_hold','Unverified advisory quarantined; approval held. No external action.',{quality:{token,revision:state.lastSourceRevision,mode}});
+  if(existing&&prior.status==='hold')await hold();
+  try{
+   canonicalTask(task,stage,now.slice(0,10));
+   if(await adapter.readRevision()!==state.lastSourceRevision)throw Error('Stale source revision; rescan before investigation');
+   if(existing&&prior.status==='passed'){
+    // A workload has just verified a complete source snapshot under this lock.
+    // A manual cache request must reopen each record before reuse.
+    if(!freshScan){for(const e of task.evidence){const raw=await adapter.readRecord(e.recordId);if(!sameRecord(raw,e.fields))throw Error('Stale source evidence');}if(await adapter.readRevision()!==state.lastSourceRevision)throw Error('Stale source revision');await guard?.();}
+    return {kind:'advisory_cached',state};
+   }
+   const result=await investigateSyntheticTask({task,stage,today:now.slice(0,10),adapter,transport,mode});
+   await guard?.();
+   const advisory={...result,token,evidenceHash:evidenceDigest(task)};
+   const check=verifyAdvisory({task,advisory,revision:state.lastSourceRevision,token,mode,at:now});
+   if(check.status!=='passed'){await hold();return {kind:'advisory_quality_hold',state:current};}
+   await append('advisory_investigation','Read-only investigation passed independent trace checks; supervisor review required.',{advisory,quality:{token,revision:state.lastSourceRevision,mode}});
+   if(prior.status==='hold')await append('quality_repaired','Fresh investigation replaced the quarantined advisory; supervisor review still required.',{quality:{token,revision:state.lastSourceRevision,mode}});
+   return {kind:prior.status==='hold'?'advisory_repaired':'advisory_investigation',state:current};
+  }catch{await hold();return {kind:'advisory_quality_hold',state:current};}
 }

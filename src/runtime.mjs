@@ -1,3 +1,4 @@
+import {assertQualityForApproval} from './quality-control.mjs';
 import {randomUUID} from 'node:crypto';
 import {discover,validateRecord} from './discovery.mjs';
 import {rank,scan,review} from './engine.mjs';
@@ -106,6 +107,7 @@ export async function reviewPersisted(store,id,actor,decision,note,now=clock(),e
  return store.exclusive(async()=>{await guard?.();const state=await store.read();
   if((state.executions||[]).some(j=>j.taskId===id&&j.status!=='verified'))throw Error('Pending execution receipt must be reviewed first');
   if(expectedProposalId!==undefined){const latest=state.work.audit.findLast(e=>e.taskId===id&&e.event==='proposal_created');if(latest?.id!==expectedProposalId)throw Error('Stale proposal: reload before reviewing');}
+  if(decision==='approve')assertQualityForApproval(state,state.work.tasks.find(t=>t.id===id));
   let work=review(state.work,id,actor,decision,note,iso(now));
   if(decision==='return')work={...work,tasks:work.tasks.map(t=>t.id===id?{...t,status:'awaiting_followup'}:t)};
   const next={...state,work:ensureFollowups(work,iso(now))};await store.write(next);return next;});

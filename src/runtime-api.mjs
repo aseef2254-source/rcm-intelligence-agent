@@ -90,8 +90,8 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   json(res,200,{kind,...await status()});
  }catch(e){
   const message=e.message||'Request failed';
-  const safe=e.status?message:/locked|proposal|retry|stale|execution/i.test(message)?message:'Runtime action failed; retained saved state';
-  json(res,e.status||(/locked|proposal|retry|stale|execution/i.test(message)?409:500),{error:safe});
+  const safe=e.status?message:/locked|proposal|retry|stale|execution|quality hold/i.test(message)?message:'Runtime action failed; retained saved state';
+  json(res,e.status||(/locked|proposal|retry|stale|execution|quality hold/i.test(message)?409:500),{error:safe});
  }
  return true;
 }

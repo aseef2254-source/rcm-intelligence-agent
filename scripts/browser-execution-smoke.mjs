@@ -37,6 +37,15 @@ try{
  assert.ok(traffic.filter(r=>r.navigation&&r.url===origin+'/portal/record/SIM-101').length>=2);
  const advisory=(await store.read()).work.audit.findLast(e=>e.event==='advisory_investigation');
  assert.equal(advisory.advisory.execution,'disabled');
+ // Deliberately corrupt a fictional saved trace and verify the UI holds it.
+ await store.exclusive(async()=>{const broken=await store.read();broken.work.audit.findLast(e=>e.event==='advisory_investigation').advisory.evidenceHash='0'.repeat(64);await store.write(broken);});
+ await consolePage.getByText('Quality hold — approval blocked. Reinvestigate or return for follow-up.',{exact:true}).waitFor();
+ assert.equal(await consolePage.getByRole('button',{name:'Mark reviewed',exact:true}).isDisabled(),true);
+ assert.equal(await consolePage.getByRole('button',{name:'Approve & record marker'}).count(),0);
+ await consolePage.getByRole('button',{name:'Run investigation rehearsal'}).click();
+ await consolePage.getByText('Evidence and trace checks passed — supervisor review and payer verification still required.',{exact:true}).waitFor();
+ assert.ok((await store.read()).work.audit.some(e=>e.event==='quality_repaired'));
+ assert.equal(traffic.filter(r=>r.method==='POST').length,0);
  await consolePage.locator('#rationale').fill('Reviewed fictional evidence for browser action.');
  await consolePage.getByRole('button',{name:'Approve & record marker'}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#executions').textContent.includes('Verified marker'));

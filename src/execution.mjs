@@ -1,3 +1,4 @@
+import {assertQualityForApproval} from './quality-control.mjs';
 // Durable intent -> isolated simulator mutation -> independent receipt read.
 // No blind retries. A visible uncertain operation requires manual recovery.
 import {randomUUID} from 'node:crypto';
@@ -33,6 +34,7 @@ async function perform(store,state,j,adapter,now,mode){
   if(receipt)return await finish(store,state,j,receipt,now);
   if(mode==='verify')return await uncertain(store,state,j,now);
   if(!currentTask(state,j))return await uncertain(store,state,j,now);
+  assertQualityForApproval(state,currentTask(state,j));
   await checkSource(adapter,j);
   await adapter.recordMarker(commandOf(j));
   receipt=await adapter.readReceipt(j.operationId);
@@ -46,6 +48,7 @@ export async function executeApproved({store,adapter,id,token,note,now,guard}){
   let state=await store.read();
   const task=state.work.tasks.find(t=>t.id===id);
   if(!canExecute(task)||state.work.audit.findLast(e=>e.taskId===id&&e.event==='proposal_created')?.id!==token)throw Error('Stale or unsupported proposal for execution');
+  assertQualityForApproval(state,task);
   if(typeof note!=='string'||!note.trim()||note.length>500)throw Error('Invalid execution rationale');
   if((state.executions||[]).some(j=>j.taskId===id&&(j.status!=='verified'||j.proposalToken===token)))throw Error('Existing execution needs receipt review; do not repeat');
   if(typeof adapter.recordMarker!=='function'||typeof adapter.readReceipt!=='function')throw Error('Simulator execution transport unavailable');

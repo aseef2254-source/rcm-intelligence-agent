@@ -1,3 +1,4 @@
+import {currentQuality} from './quality-control.mjs';
 import {randomUUID} from 'node:crypto';
 import {tickLocked} from './runtime.mjs';
 import {investigateLocked,investigationToken} from './reasoning-agent.mjs';
@@ -5,7 +6,7 @@ import {reminder} from './followup.mjs';
 
 export const validWorkspace=workspace=>['','Demo Practice A','Demo Practice B'].includes(workspace);
 const history=(state,report)=>[...(state.workloadRuns||[]),report].slice(-30);
-const cached=(state,id,token)=>state.work.audit.findLast(e=>e.event==='advisory_investigation'&&e.taskId===id&&e.advisory?.token===token&&e.advisory.revision===state.lastSourceRevision&&e.advisory.mode==='rehearsal');
+const cached=(state,id,token)=>currentQuality(state,state.work.tasks.find(t=>t.id===id),'rehearsal').status==='passed'?state.work.audit.findLast(e=>e.event==='advisory_investigation'&&e.taskId===id&&e.advisory?.token===token&&e.advisory.revision===state.lastSourceRevision&&e.advisory.mode==='rehearsal'):null;
 const base=t=>({taskId:t.id,workspace:t.workspace,priority:t.priority,title:t.title});
 const counts=rows=>Object.fromEntries(['investigated','reused','waiting_for_evidence','receipt_review','not_eligible','deferred_limit','failed','not_processed'].map(k=>[k,rows.filter(r=>r.outcome===k).length]));
 
@@ -43,14 +44,15 @@ export async function runDailyWork({store,adapter,now=new Date().toISOString(),f
     else if(!Number.isSafeInteger(token))row={...row,outcome:'not_eligible',next:'Supervisor: inspect current task state.'};
     else if(!existing&&used>=limit)row={...row,outcome:'deferred_limit',next:'Retained for next workload run.'};
     else{
-     const result=await investigateLocked({store,adapter,id:task.id,token,now,guard});
+     const result=await investigateLocked({store,adapter,id:task.id,token,now,guard,freshScan:true});
      state=result.state;
      const evidence=cached(state,task.id,token)?.advisory;
+     if(result.kind==='advisory_quality_hold'){row={...row,outcome:'failed',quality:'hold',next:'Quality hold: investigation could not be verified. Supervisor must review.'};throw Error('Quality hold');}
      if(!evidence)throw Error('Missing advisory result');
-     const reused=result.kind==='advisory_cached';if(!reused)used++;
-     row={...row,outcome:reused?'reused':'investigated',decision:evidence.decision,action:evidence.action,next:evidence.decision==='escalate'?'Supervisor: resolve missing dependency or evidence.':'Supervisor: review recommendation and evidence.',followup};
+     const reused=result.kind==='advisory_cached';if(!reused)used++;const quality=currentQuality(state,task).status;
+     row={...row,outcome:reused?'reused':'investigated',decision:evidence.decision,action:evidence.action,quality,repaired:result.kind==='advisory_repaired',next:quality==='hold'?'Supervisor: quality hold; resolve the affected mode before approval.':evidence.decision==='escalate'?'Supervisor: resolve missing dependency or evidence.':'Supervisor: review recommendation and evidence.',followup};
     }
-   }catch{stopped=true;row={...row,outcome:'failed',next:'Source or investigation could not be verified; refresh before continuing.'};}
+   }catch{stopped=true;row={...row,outcome:'failed',quality:currentQuality(state,task).status,next:'Source or investigation could not be verified; refresh before continuing.'};}
    report={...report,rows:[...report.rows,row],counts:counts([...report.rows,row])};
    await persist();
   }
