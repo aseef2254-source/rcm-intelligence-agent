@@ -70,6 +70,7 @@ export async function tickLocked({store,adapter,now=clock(),force=false,maxReads
    }
    let reads=0;
    while(run.records.length<run.ids.length){
+    await guard?.();
     const id=run.ids[run.records.length];
     const record=validateRecord(await adapter.readRecord(id));
     if(record.id!==id||store.workspace&&(record.workspace!==store.workspace||stable(record)!==stable(scopedRecords(Number(revision.at(-1)),store.workspace).find(r=>r.id===id))))throw Error('Source record identity mismatch');
@@ -83,6 +84,7 @@ export async function tickLocked({store,adapter,now=clock(),force=false,maxReads
    }
    if(typeof adapter.readRevision==='function'&&await adapter.readRevision()!==revision){run={...run,phase:'list',ids:[],records:[]};await checkpoint();throw Error('Source revision changed during scan');}
    if(store.workspace&&!verifiedObservation(run.records,revision,now,store.workspace)){run={...run,phase:'list',ids:[],records:[]};await checkpoint();throw Error('Unverified client snapshot');}
+   await guard?.();
    const work=reconcileWork(state.work,run.records,now.slice(0,10),now);
    const finished={id:run.id,status:'completed',startedAt:run.startedAt,finishedAt:now,readCount:run.records.length,attempts:run.attempts,taskCount:work.tasks.length};
    state={...state,work,lastSourceObservation:verifiedObservation(run.records,revision,now,store.workspace),experienceObservations:recordObservation(state.experienceObservations,run.records,revision,now,store.workspace),active:null,lastCompletedAt:now,lastSourceRevision:revision,runs:appendRun(state.runs,finished),

@@ -29,15 +29,15 @@ function localOrigin(req){
  if(req.headers.host!=='127.0.0.1:'+port)throw error(403,'Only the local simulator origin is supported');
  return origin;
 }
-export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore,transport='local-api',advisoryMode='rehearsal',advisoryTransport=rehearsalTransport}){
+export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore,transport='local-api',advisoryMode='rehearsal',advisoryTransport=rehearsalTransport,accessGuard,securityStatus=null,actor='Demo supervisor'}){
  if(!path.startsWith('/runtime/api/'))return false;
  try{
   const origin=localOrigin(req);
   if(store.workspace&&/\/(lab|adaptive-cases?|policy-cases?|policy-review)$/.test(path))throw error(404,'Shared training lab is disabled in a client instance');
   const scoped=w=>{if(store.workspace&&w&&w!==store.workspace)throw error(403,'Client scope mismatch');return store.workspace||w||'';};
-  const status=async()=>{const state=await store.read();return {...summarize(state,now(),advisoryMode,{sourceStale:!!scenario&&state.lastSourceRevision!==scenario.revision}),schedulerEnabled,transport,advisoryMode,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
-  const guard=(!scenario)?undefined:async()=>{const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
-  const reviewGuard=(!scenario)?undefined:async()=>{await guard();if((await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
+  const status=async()=>{const state=await store.read();return {...summarize(state,now(),advisoryMode,{sourceStale:!!scenario&&state.lastSourceRevision!==scenario.revision}),schedulerEnabled,transport,advisoryMode,security:typeof securityStatus==='function'?securityStatus():securityStatus,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
+  const guard=async()=>{await accessGuard?.();if(!scenario)return;const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
+  const reviewGuard=async()=>{await guard();if(scenario&&(await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
   if(req.method==='GET'&&path==='/runtime/api/lab'){json(res,200,{qualification:'Fictional practice cases only. No live data, payer-rule verification or execution.',cases:labResults()});return true;}
   if(req.method==='GET'&&path==='/runtime/api/adaptive-cases'){json(res,200,{cases:adaptiveCases()});return true;}
@@ -80,7 +80,7 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    const result=await runDailyWork({store,adapter:adapterFor(origin),now:now(),workspace:scoped(data.workspace),limit:data.limit??12,strategy:data.strategy??'priority',guard});kind=result.kind;
   }else if(path==='/runtime/api/workflow-decision'){
    fields(data,['id','token','decision','note']);
-   try{const result=await applyWorkflowDecision({store,adapter:adapterFor(origin),id:data.id,token:data.token,decision:data.decision,note:data.note,now:now(),guard:reviewGuard});kind=result.kind;}catch(e){if(/Invalid workflow decision/.test(e.message))throw error(400,e.message);if(/Stale|ineligible|quality hold/i.test(e.message))throw error(409,'Workflow evidence or approval is no longer current; refresh before proceeding.');throw e;}
+   try{const result=await applyWorkflowDecision({store,adapter:adapterFor(origin),id:data.id,token:data.token,decision:data.decision,note:data.note,now:now(),guard:reviewGuard,writeGuard:accessGuard??(()=>{}),actor});kind=result.kind;}catch(e){if(/Invalid workflow decision/.test(e.message))throw error(400,e.message);if(/Stale|ineligible|quality hold/i.test(e.message))throw error(409,'Workflow evidence or approval is no longer current; refresh before proceeding.');throw e;}
   }else if(path==='/runtime/api/investigate'){
    fields(data,['id','investigationToken']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.investigationToken))throw error(400,'Task and current investigation token required');
@@ -90,7 +90,7 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    fields(data,['id','decision','note','reviewToken','feedback','feedbackPreferred']);
    if(typeof data.id!=='string'||!['approve','return'].includes(data.decision)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500||!Number.isSafeInteger(data.reviewToken))throw error(400,'Task, review token, decision and synthetic rationale required');
    if(!validFeedback(data.feedback===undefined?'not_assessed':data.feedback,data.decision)||data.feedback!==undefined&&data.feedback!=='not_assessed'&&typeof data.feedbackPreferred!=='string')throw error(400,'Choose feedback appropriate to the review decision');
-   await reviewPersisted(store,data.id,'Demo supervisor',data.decision,data.note,now(),data.reviewToken,reviewGuard,data.feedback??'not_assessed',data.feedbackPreferred);kind='review_recorded';
+   await reviewPersisted(store,data.id,actor,data.decision,data.note,now(),data.reviewToken,reviewGuard,data.feedback??'not_assessed',data.feedbackPreferred);kind='review_recorded';
   }else if(path==='/runtime/api/execute'){
    fields(data,['id','note','reviewToken']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.reviewToken)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500)throw error(400,'Task, current proposal token and rationale required');
@@ -110,9 +110,9 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    if(!['scan','workload'].includes(data.mode??'scan')||!validWorkspace(data.workspace??'')||(data.mode!=='workload'&&[data.workspace,data.strategy,data.limit].some(v=>v!==undefined))||!validStrategy(data.strategy??'priority')||!validCapacity(data.limit??12))throw error(400,'Invalid schedule mode or scope');
    if(!Number.isSafeInteger(data.minutes)||data.minutes<1||data.minutes>10080)throw error(400,'Choose an interval from 1 to 10080 minutes');
    if(!schedulerEnabled)throw error(409,'Local server scheduler is not running');
-   await store.exclusive(async()=>{const scheduled=configureSchedule(await store.read(),data.minutes*60000,now());if(data.mode==='workload')scheduled.schedule={...scheduled.schedule,mode:'workload',workspace:scoped(data.workspace),...(data.strategy!==undefined?{strategy:data.strategy}:{}),...(data.limit!==undefined?{limit:data.limit}:{})};await store.write(scheduled);});kind='schedule_enabled';
+   await store.exclusive(async()=>{await accessGuard?.();const scheduled=configureSchedule(await store.read(),data.minutes*60000,now());if(data.mode==='workload')scheduled.schedule={...scheduled.schedule,mode:'workload',workspace:scoped(data.workspace),...(data.strategy!==undefined?{strategy:data.strategy}:{}),...(data.limit!==undefined?{limit:data.limit}:{})};await store.write(scheduled);});kind='schedule_enabled';
   }else if(path==='/runtime/api/pause'){
-   fields(data,[]);await store.exclusive(async()=>{const state=await store.read();await store.write({...state,schedule:{intervalMs:null,nextRunAt:null}});});kind='schedule_paused';
+   fields(data,[]);await store.exclusive(async()=>{await accessGuard?.();const state=await store.read();await store.write({...state,schedule:{intervalMs:null,nextRunAt:null}});});kind='schedule_paused';
   }else if(path==='/runtime/api/retry'){
    fields(data,[]);await retryFailed(store,now());kind='retry_reset';
   }else throw error(404,'Unknown runtime action');

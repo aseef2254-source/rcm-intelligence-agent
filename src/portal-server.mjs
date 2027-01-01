@@ -7,7 +7,7 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const shell=(title,body)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="stylesheet" href="/style.css"></head><body><header><div class="brand"><div class="mark">S</div><div><strong>Synthetic billing portal</strong><small>Fictional account worklists</small></div></div><a class="demo" href="/">Agent console</a></header><main>${body}<p class="foot">Fictional training data only. No real practice, payer, member, patient or claim information.</p></main></body></html>`;
 const evidenceTable=(label,rows)=>`<div class="table-scroll"><table class="portal-table" aria-label="${esc(label)}"><tbody>${rows.map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>`;
 function result(res,status,content,kind){res.writeHead(status,{'Content-Type':kind+'; charset=utf-8','X-RCM-Simulation':'synthetic-v1','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"});res.end(content);}
-export async function servePortal(req,res,path,{store,portalStore,now,scenarioMode=false,portalLayout='classic'}){
+export async function servePortal(req,res,path,{store,portalStore,now,scenarioMode=false,portalLayout='classic',markerGuard}){
  if(!path.startsWith('/portal'))return false;
  // Native HTML form submission, limited to a matching durable approved intent.
  const formRoute=/^\/portal\/record\/(SIM-[0-9]{3,6})\/marker$/.exec(path);
@@ -22,7 +22,7 @@ export async function servePortal(req,res,path,{store,portalStore,now,scenarioMo
    if([...fields.keys()].length!==1||!operationIdValid(id))throw Error('Invalid operation reference');
    const state=await store.read(),intent=(state.executions||[]).find(j=>j.operationId===id);
    if(!intent||intent.recordId!==formRoute[1])throw Error('No approved intent for this record');
-   await applyMarker({store,portalStore,command:commandOf(intent),now:now(),scenarioMode});
+   await applyMarker({store,portalStore,command:commandOf(intent),now:now(),scenarioMode,guard:markerGuard});
    res.writeHead(303,{'Location':'/portal/receipt/'+id,'Cache-Control':'no-store','X-RCM-Simulation':'synthetic-v1'});res.end();
   }catch{result(res,409,'Marker rejected; inspect the approved intent','text/plain');}return true;
  }
@@ -42,7 +42,7 @@ export async function servePortal(req,res,path,{store,portalStore,now,scenarioMo
    if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')){result(res,415,'JSON required','text/plain');return true;}
    let n=0,chunks=[];for await(const chunk of req){n+=chunk.length;if(n>4096){result(res,413,'Request too large','text/plain');return true;}chunks.push(chunk);}
    const command=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-   const receipt=await applyMarker({store,portalStore,command,now:now(),scenarioMode});
+   const receipt=await applyMarker({store,portalStore,command,now:now(),scenarioMode,guard:markerGuard});
    result(res,200,JSON.stringify(receipt),'application/json');
   }catch{result(res,409,'Marker rejected; inspect the approved intent','text/plain');}return true;
  }

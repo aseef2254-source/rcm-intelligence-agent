@@ -21,7 +21,7 @@ export function matchesBrowserPermit(origin,url,body,permit){
  const fields=new URLSearchParams(body);
  return [...fields.keys()].length===1&&fields.get('operationId')===permit.operationId&&operationIdValid(permit.operationId);
 }
-export async function createRestrictedPage(browser,origin){
+export async function createRestrictedPage(browser,origin,agentToken){
  origin=simulatorOrigin(origin);
  const context=await browser.newContext({serviceWorkers:'block',acceptDownloads:false});
  let page;
@@ -34,7 +34,7 @@ export async function createRestrictedPage(browser,origin){
    if(!mainFrame||!matchesBrowserPermit(origin,req.url(),req.postData(),permit))return route.abort();
    permit.used=true;
   }
-  return route.continue();
+  return route.continue(agentToken?{headers:{...req.headers(),'x-rcm-agent':agentToken}}:undefined);
  });
  page=await context.newPage();permits.set(page,{current:null});page.setDefaultTimeout(8000);page.setDefaultNavigationTimeout(8000);
  context.on('page',p=>{if(p!==page)p.close().catch(()=>{});});

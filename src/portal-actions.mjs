@@ -3,10 +3,11 @@ import {revisionFor} from './scenario.mjs';
 import {commandOf,validCommand,fingerprint,receiptMatches,canExecute} from './execution-contract.mjs';
 // Separate simulator ledger. The approved command is checked against the
 // durable runtime intent, not a caller-supplied arbitrary URL or note.
-export async function applyMarker({store,portalStore,command,now,scenarioMode=false}){
+export async function applyMarker({store,portalStore,command,now,scenarioMode=false,guard}){
  if(store.workspace!==portalStore.workspace||store.workspace&&command?.workspace!==store.workspace)throw Error('Client scope mismatch');
  if(!validCommand(command))throw Error('Invalid marker command');
  return portalStore.exclusive(async()=>{
+  await guard?.();
   const ledger=await portalStore.read(),receipts=ledger.portalReceipts||[];
   const prior=receipts.find(r=>r.operationId===command.operationId);
   if(prior){if(!receiptMatches(prior,command))throw Error('Operation ID conflict');return prior;}
@@ -18,6 +19,7 @@ export async function applyMarker({store,portalStore,command,now,scenarioMode=fa
   const record=scopedRecords(scenarioMode?ledger.scenarioStage??0:0,store.workspace).find(r=>r.id===command.recordId);
   if(!record||record.workspace!==command.workspace||fingerprint(record)!==command.sourceHash)throw Error('Source mismatch');
   const receipt={...command,synthetic:true,result:'marker_recorded',recordedAt:now};
+  await guard?.();
   await portalStore.write({...ledger,portalReceipts:[...receipts,receipt]});
   return receipt;
  });

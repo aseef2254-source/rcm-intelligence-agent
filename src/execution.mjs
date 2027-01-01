@@ -27,7 +27,7 @@ async function uncertain(store,state,j,now){
  if(j.status!=='uncertain'){state=addEvent(setJournal(state,{...j,status:'uncertain'}),j,'execution_uncertain','Result not verified; check receipt before any retry.',now);await store.write(state);}
  return {kind:'execution_uncertain',state};
 }
-async function perform(store,state,j,adapter,now,mode){
+async function perform(store,state,j,adapter,now,mode,guard){
  try{
   // Always check receipt first; never trust a mutation response as confirmation.
   let receipt=await adapter.readReceipt(j.operationId);
@@ -36,13 +36,14 @@ async function perform(store,state,j,adapter,now,mode){
   if(!currentTask(state,j))return await uncertain(store,state,j,now);
   assertQualityForApproval(state,currentTask(state,j));
   await checkSource(adapter,j);
+  await guard?.();
   await adapter.recordMarker(commandOf(j));
   receipt=await adapter.readReceipt(j.operationId);
   if(!receipt)return await uncertain(store,state,j,now);
   return await finish(store,state,j,receipt,now);
  }catch{return await uncertain(store,state,j,now);}
 }
-export async function executeApproved({store,adapter,id,token,note,now,guard}){
+export async function executeApproved({store,adapter,id,token,note,now,guard,writeGuard=guard}){
  return store.exclusive(async()=>{
   await guard?.();
   let state=await store.read();
@@ -55,9 +56,10 @@ export async function executeApproved({store,adapter,id,token,note,now,guard}){
   const j={operationId:randomUUID(),action:ACTION,taskId:id,proposalToken:token,recordId:task.evidence[0].recordId,workspace:task.workspace,sourceHash:fingerprint(task.evidence[0].fields),note:note.trim(),approvedAt:now,status:'pending'};
   // A preflight mismatch must not create an approved write intent.
   await checkSource(adapter,j);
+  await guard?.();
   state=addEvent({...state,executions:[...(state.executions||[]),j]},j,'execution_approved','Supervisor approved synthetic investigation marker.',now);
   await store.write(state);
-  return perform(store,state,j,adapter,now,'execute');
+  return perform(store,state,j,adapter,now,'execute',writeGuard);
  });
 }
 export async function recoverExecution({store,adapter,operationId,mode,now,guard}){
@@ -68,6 +70,6 @@ export async function recoverExecution({store,adapter,operationId,mode,now,guard
   if(!j)throw Error('Unknown execution');
   if(j.status==='verified')return {kind:'execution_verified',state};
   // Explicit retry reuses the same ID; no scheduler triggers this.
-  return perform(store,state,j,adapter,now,mode);
+  return perform(store,state,j,adapter,now,mode,guard);
  });
 }

@@ -1,8 +1,33 @@
 # RCM Intelligence Agent
 
-**Version 2.4.0 — dedicated fictional client instances**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 2.5.0 — local security rehearsal and emergency controls**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Secure pilot rehearsal (v2.5)
+
+This is an **opt-in, loopback-only, fictional-data** profile, separate from the unprotected training sandbox and earlier dedicated instances. It does not grant access to a real EHR or claim HIPAA compliance.
+
+For a local Bash rehearsal, generate three distinct cryptographically random 256-bit keys (do not put these into source control or a chat):
+
+```sh
+export RCM_SUPERVISOR_KEY="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
+export RCM_OPERATOR_KEY="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
+export RCM_VIEWER_KEY="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
+RCM_CLIENT=practice-a PORT=4176 npm start -- --secure
+```
+
+Open http://127.0.0.1:4176. Use a securely issued role key from the local environment (not a patient-system password). The process stores only hashes of the keys in memory; the session tokens and internal agent credential are generated at runtime. Do not expose the port via tunneling, proxy, or hosting. Add `--browser` for isolated Chromium, or `--scenario` for a scripted offline scenario. The secure launcher uses separate `secure-*` state files under the selected client profile. Unprotected launchers remain training-only, not a way to operate the secure instance.
+
+| Local rehearsal role | Permission |
+|---|---|
+| Viewer | Read own fictional status, records and reports; cannot run work or approve anything |
+| Operator | Scan, investigate, run offline workloads, manage reminders, pause or emergency-stop; no approvals or schedules |
+| Supervisor | Operator permissions, plus explicit approvals, schedules, receipt recovery, scenario progression, security log and re-arm |
+
+Sessions expire after 15 minutes of inactivity or one hour total; periodic status polling does not renew inactivity. Logout revokes the session. Authentication is role-key based, not unique real workforce identities or MFA. Browser cookie is HttpOnly and SameSite Strict; HTTP is strictly local loopback, not a secure public transport. A separate internal capability is restricted to the synthetic portal and never grants access to management APIs. The secure instance is stopped on startup, including restart. A supervisor must deliberately re-arm it, which clears the prior schedule. Stop invalidates in-flight run authorization and blocks new portal mutations; an already-committing local operation cannot be undone. Confirm any uncertain receipt after re-arming. The security log stores a bounded latest 1000 authorization/security events (not a tamper-proof compliance log, and authorization is not evidence of action success). It excludes keys, session tokens, request content and clinical data.
+
+See [Security readiness and production blockers](docs/SECURITY_READINESS.md). Do not use real patient information, credentials or production client accounts.
 
 ## Dedicated client instances (v2.4)
 

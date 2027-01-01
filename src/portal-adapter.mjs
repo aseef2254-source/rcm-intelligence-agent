@@ -10,22 +10,22 @@ export function simulatorOrigin(raw){
 function exactRecordId(id){if(!ID.test(id))throw Error('Invalid synthetic record ID');return id;}
 // This transport provides a reproducible no-browser path for local integration tests.
 export class HttpPortalAdapter{
- constructor(origin,fetchImpl=fetch){this.origin=simulatorOrigin(origin);this.fetch=fetchImpl;}
+ constructor(origin,fetchImpl=fetch,agentToken){this.origin=simulatorOrigin(origin);this.fetch=fetchImpl;this.agentHeaders=agentToken?{'X-RCM-Agent':agentToken}:{};}
  async get(path){
-  const r=await this.fetch(this.origin+path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(5000)});
+  const r=await this.fetch(this.origin+path,{method:'GET',headers:this.agentHeaders,redirect:'error',signal:AbortSignal.timeout(5000)});
   if(!r.ok)throw Error('Synthetic portal returned '+r.status);
   if(r.headers.get('x-rcm-simulation')!=='synthetic-v1')throw Error('Simulator identity not verified');
   return r.json();
  }
  async readReceipt(operationId){
   if(!operationIdValid(operationId))throw Error('Invalid operation ID');
-  const r=await this.fetch(this.origin+'/portal/api/receipts/'+operationId,{method:'GET',redirect:'error',signal:AbortSignal.timeout(5000)});
+  const r=await this.fetch(this.origin+'/portal/api/receipts/'+operationId,{method:'GET',headers:this.agentHeaders,redirect:'error',signal:AbortSignal.timeout(5000)});
   if(r.headers.get('x-rcm-simulation')!=='synthetic-v1')throw Error('Simulator identity not verified');
   if(r.status===404)return null;if(!r.ok)throw Error('Receipt lookup failed');return r.json();
  }
  async recordMarker(command){
   if(!validCommand(command))throw Error('Invalid marker command');
-  const r=await this.fetch(this.origin+'/portal/api/markers',{method:'POST',headers:{'Content-Type':'application/json',Origin:this.origin},body:JSON.stringify(command),redirect:'error',signal:AbortSignal.timeout(5000)});
+  const r=await this.fetch(this.origin+'/portal/api/markers',{method:'POST',headers:{'Content-Type':'application/json',Origin:this.origin,...this.agentHeaders},body:JSON.stringify(command),redirect:'error',signal:AbortSignal.timeout(5000)});
   if(!r.ok||r.headers.get('x-rcm-simulation')!=='synthetic-v1')throw Error('Marker response not verified');
   return r.json();
  }

@@ -80,7 +80,7 @@ export function scopeWorkflowCycle(cycle,workspace=''){
  const rows=cycle.rows.filter(r=>r.workspace===workspace);
  return {...cycle,scope:workspace,rows,totals:Object.fromEntries(lanes.map(k=>[k,rows.filter(r=>r.lane===k).length])),monitoringDue:rows.filter(r=>r.monitoring&&r.monitoring.state!=='upcoming').length};
 }
-export async function applyWorkflowDecision({store,adapter,id,token,decision,note,now,guard}){
+export async function applyWorkflowDecision({store,adapter,id,token,decision,note,now,guard,writeGuard=()=>{},actor='Demo supervisor'}){
  if(typeof id!=='string'||!isHash(token)||!actionNames.includes(decision)||typeof note!=='string'||!note.trim()||note.length>500||!Number.isFinite(Date.parse(now)))throw Error('Invalid workflow decision');
  now=new Date(now).toISOString();
  const day=now.slice(0,10),initial=await store.read(),first=workflowCycle(initial,day).rows.find(r=>r.taskId===id);
@@ -100,7 +100,7 @@ export async function applyWorkflowDecision({store,adapter,id,token,decision,not
   if(await adapter.readRevision()!==packet.revision)throw Error('Stale workflow source revision');
   await guard?.();
  };
- if(decision==='approve_marker')return executeApproved({store,adapter,id,token:first.proposalToken,note,now,guard:checked});
- const state=await reviewPersisted(store,id,'Demo supervisor',decision==='return'?'return':'approve',note,now,first.proposalToken,checked);
+ if(decision==='approve_marker')return executeApproved({store,adapter,id,token:first.proposalToken,note,now,guard:checked,writeGuard});
+ const state=await reviewPersisted(store,id,actor,decision==='return'?'return':'approve',note,now,first.proposalToken,checked);
  return {kind:'review_recorded',state};
 }

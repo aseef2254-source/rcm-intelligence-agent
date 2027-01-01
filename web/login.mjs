@@ -1,0 +1,2 @@
+const form=document.getElementById('login-form'),key=document.getElementById('access-key'),error=document.getElementById('login-error');
+form.addEventListener('submit',async e=>{e.preventDefault();const value=key.value;key.value='';try{const r=await fetch('/security/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:document.getElementById('role').value,key:value})});if(!r.ok)throw Error((await r.json()).error);location.replace('/');}catch(e){error.textContent=e.message;}});
