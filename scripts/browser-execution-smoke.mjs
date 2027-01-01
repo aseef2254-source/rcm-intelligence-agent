@@ -27,6 +27,12 @@ try{
  await consolePage.getByText(/Transport: restricted Chromium browser UI/).waitFor();
  await consolePage.getByRole('button',{name:'Discover & scan'}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#pending').textContent==='8');
+ await consolePage.locator('#prevention').getByText('$3,790',{exact:true}).waitFor();
+ await consolePage.locator('#workspace').selectOption('Demo Practice B');
+ await consolePage.locator('#prevention').getByText('$300',{exact:true}).waitFor();
+ assert.equal(await consolePage.locator('#prevention').getByText('Authorization expiry review',{exact:true}).count(),0);
+ assert.equal(traffic.filter(r=>r.method==='POST').length,0);
+ await consolePage.locator('#workspace').selectOption('');
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-0');
  assert.equal(traffic.filter(r=>r.navigation&&r.url.includes('/portal/record/')).length,12);
  assert.equal(traffic.filter(r=>r.method==='POST').length,0);
@@ -72,9 +78,12 @@ try{
  // The next stage is scanned through the browser and existing receipt retained.
  await consolePage.getByRole('button',{name:'Advance workday'}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Previous worklist is stale'));
+ await consolePage.locator('#prevention').getByText('A complete verified fictional source scan is required.',{exact:true}).waitFor();
  await consolePage.getByRole('button',{name:'Discover & scan'}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Current stage scanned')&&document.querySelector('#queue').textContent.includes('SIM-113'));
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
+ await consolePage.locator('#prevention').getByText('Rejection reason: provider identifier missing',{exact:true}).waitFor();
+ await consolePage.locator('#prevention').getByText(/New to observed history: SIM-113/).waitFor();
  await consolePage.getByRole('button',{name:/Investigate simulated denial/}).click();
  await consolePage.getByText('Experience memory',{exact:true}).click();
  await consolePage.getByText(/supervisor found a similar decision useful/).waitFor();
@@ -84,7 +93,7 @@ try{
  await consolePage.getByRole('button',{name:'Run workload',exact:true}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#workload-summary').textContent.includes('new investigations')&&document.querySelector('#workload-summary').textContent.includes('completed'),{},{timeout:120000});
  const shift=(await store.read()).workloadRuns.at(-1);
- assert.equal(shift.status,'completed');assert.ok(shift.counts.investigated>0);assert.ok(shift.rows.every(r=>r.decisionPlan?.execution==='disabled'));
+ assert.equal(shift.status,'completed');assert.equal(shift.prevention.status,'available');assert.ok(shift.prevention.signals.length>0);assert.ok(shift.counts.investigated>0);assert.ok(shift.rows.every(r=>r.decisionPlan?.execution==='disabled'));
  assert.ok(await consolePage.locator('#workload-summary').getByText(/Decision at run time:/).count()>0);
  assert.equal(traffic.filter(r=>r.method==='POST').length,1);
  await consolePage.getByRole('button',{name:'Run workload',exact:true}).click();

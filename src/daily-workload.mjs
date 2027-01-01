@@ -1,3 +1,4 @@
+import {preventiveReport} from './preventive-intelligence.mjs';
 import {decisionPlan} from './decision-intelligence.mjs';
 import {currentQuality} from './quality-control.mjs';
 import {randomUUID} from 'node:crypto';
@@ -59,7 +60,7 @@ export async function runDailyWork({store,adapter,now=new Date().toISOString(),f
    await persist();
   }
   let sourceStale=false;try{await guard?.();if(await adapter.readRevision()!==report.revision)throw Error('Source revision changed');}catch{stopped=true;sourceStale=true;}
-  report={...report,status:stopped?'partial':'completed',sourceStale,finishedAt:now};
+  report={...report,status:stopped?'partial':'completed',sourceStale,prevention:preventiveReport(state,now.slice(0,10),{workspace,sourceStale}),finishedAt:now};
   state={...state,activeWorkload:null,workloadRuns:history(state,report)};await store.write(state);
   return {kind:stopped?'workload_partial':'workload_completed',state,report};
  });

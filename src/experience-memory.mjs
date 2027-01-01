@@ -24,11 +24,16 @@ const canonical=(revision,id)=>stage(revision)>=0?discover(recordsForStage(stage
 export function validObservation(o){
  try{return o&&Object.keys(o).sort().join(',')==='at,evidenceHash,revision'&&stage(o.revision)>=0&&validDate(o.at)&&o.evidenceHash===exactSnapshot(recordsForStage(stage(o.revision)));}catch{return false;}
 }
+export function verifiedObservation(records,revision,at){
+ if(stage(revision)<0||!validDate(at))return null;
+ const evidenceHash=exactSnapshot(records);
+ return evidenceHash===exactSnapshot(recordsForStage(stage(revision)))?{revision,at,evidenceHash}:null;
+}
 export function recordObservation(previous,records,revision,at){
  const history=Array.isArray(previous)?previous.filter(validObservation):[];
- if(stage(revision)<0||!validDate(at)||exactSnapshot(records)!==exactSnapshot(recordsForStage(stage(revision))))return history;
- if(history.some(o=>o.revision===revision))return history;
- return [...history,{revision,at,evidenceHash:exactSnapshot(records)}].slice(-4);
+ const observation=verifiedObservation(records,revision,at);
+ if(!observation||history.some(o=>o.revision===revision))return history;
+ return [...history,observation].slice(-4);
 }
 const blank=(status)=>({status,priorRevisions:[],priorDistinctRecords:0,otherRecords:0,priorRecordIds:[],sourceChanges:[],feedback:[],guidance:'No verified matching history available; rely on the current source.',qualification});
 function checkedTask(state,task){

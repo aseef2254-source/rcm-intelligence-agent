@@ -1,4 +1,4 @@
-import {recordObservation,feedbackContext,validFeedback} from './experience-memory.mjs';
+import {recordObservation,verifiedObservation,feedbackContext,validFeedback} from './experience-memory.mjs';
 import {decisionPlan} from './decision-intelligence.mjs';
 import {assertQualityForApproval} from './quality-control.mjs';
 import {randomUUID} from 'node:crypto';
@@ -82,7 +82,7 @@ export async function tickLocked({store,adapter,now=clock(),force=false,maxReads
    if(typeof adapter.readRevision==='function'&&await adapter.readRevision()!==revision){run={...run,phase:'list',ids:[],records:[]};await checkpoint();throw Error('Source revision changed during scan');}
    const work=reconcileWork(state.work,run.records,now.slice(0,10),now);
    const finished={id:run.id,status:'completed',startedAt:run.startedAt,finishedAt:now,readCount:run.records.length,attempts:run.attempts,taskCount:work.tasks.length};
-   state={...state,work,experienceObservations:recordObservation(state.experienceObservations,run.records,revision,now),active:null,lastCompletedAt:now,lastSourceRevision:revision,runs:appendRun(state.runs,finished),
+   state={...state,work,lastSourceObservation:verifiedObservation(run.records,revision,now),experienceObservations:recordObservation(state.experienceObservations,run.records,revision,now),active:null,lastCompletedAt:now,lastSourceRevision:revision,runs:appendRun(state.runs,finished),
     schedule:{...state.schedule,nextRunAt:state.schedule.mode==='workload'&&!workload?state.schedule.nextRunAt:state.schedule.intervalMs?plus(now,state.schedule.intervalMs):null}};
    await store.write(state);
    return outcome(state,'completed',{run:finished,queue:rank(work.tasks,now.slice(0,10))});

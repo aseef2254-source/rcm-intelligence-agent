@@ -14,7 +14,7 @@ async function mutate(path,payload){
  catch(e){notify(e.message);}finally{mutating=false;setButtons()}
 }
 async function refresh(silent=false){
- if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt,data.workloadRuns,data.activeWorkload])!==JSON.stringify([snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt,snapshot?.workloadRuns,snapshot?.activeWorkload]);snapshot=data;if(changed)render();else setButtons();}}
+ if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt,data.prevention,data.workloadRuns,data.activeWorkload])!==JSON.stringify([snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt,snapshot?.prevention,snapshot?.workloadRuns,snapshot?.activeWorkload]);snapshot=data;if(changed)render();else setButtons();}}
  catch(e){if(!silent||!snapshot)notify(e.message);}finally{fetching=false}
 }
 function render(){
@@ -24,6 +24,7 @@ function render(){
  if(scenario){const detail=$('scenario-detail');detail.replaceChildren(el('h3',scenario.date+' · '+scenario.title),el('p','Stage '+(scenario.stage+1)+' of '+scenario.total+' · fictional clock (UTC)','meta'));const events=el('ul');for(const e of scenario.events)events.append(el('li',e));detail.append(events,el('div',scenario.stale?'Previous worklist is stale. Scan this stage before reviewing tasks.':'Current stage scanned. Review tasks or advance to the next workday.','callout'));if(reportScenarioDate!==scenario.date){reportScenarioDate=scenario.date;$('report-date').value=scenario.date;loadReport();}}
  const scope=$('workspace').value;
  renderWorkload(scope);
+ renderPrevention(scope);
  const queue=snapshot.queue.filter(t=>!scope||t.workspace===scope);
  if(!queue.some(t=>t.id===selected))selected=queue[0]?.id||null;
  $('open').textContent=queue.length;$('critical').textContent=queue.filter(t=>t.priority==='P0').length;$('pending').textContent=queue.filter(t=>t.status==='proposed').length;$('exposure').textContent=money(queue.reduce((s,t)=>s+t.exposure,0));$('count').textContent=queue.length+' open';
@@ -127,6 +128,25 @@ function renderDecisionPlan(container,plan){
  m.append(el('p',memory.qualification,'meta'));container.append(m);}
  container.append(el('p',plan.qualification,'meta'));
 }
+function renderPrevention(scope){
+ const box=$('prevention'),p=snapshot.prevention;box.replaceChildren();
+ if(!p||p.status!=='available'){box.append(el('p',p?.reason||'Complete a verified scan to see preventive signals.','callout'));return;}
+ const by=p.byWorkspace.filter(x=>!scope||x.workspace===scope),sum=key=>by.reduce((n,x)=>n+x[key],0);
+ const signals=p.signals.filter(x=>!scope||x.workspace===scope);
+ const stats=el('div',null,'report-grid');
+ for(const [label,value] of [['Distinct flagged records',sum('flaggedRecords')],['Flagged claim balances',money(sum('claimBalance'))],['Unmatched payments (separate)',money(sum('unmatchedPaymentAmount'))]]){const cell=el('div');cell.append(el('small',label),el('strong',String(value)));stats.append(cell);}
+ box.append(stats,el('p',(p.baselineRevision?'Compared with '+p.baselineRevision:'First observed snapshot; no historical baseline')+' · '+sum('critical')+' critical signals','meta'));
+ for(const s of signals){
+  const row=el('div',null,'alert-row');const details=el('div');details.append(el('strong',s.title),el('p',s.workspace+' · '+s.currentCount+' current record(s)'+(s.priorCount===null?'':' · '+s.priorCount+' previously flagged')+' · '+s.pattern.replaceAll('_',' '),'meta'),el('p',s.control),el('p','Owner: '+s.owner,'meta'));
+  if(s.newToObservedHistory.length)details.append(el('p','New to observed history: '+s.newToObservedHistory.join(', '),'meta'));
+  const more=el('details');more.append(el('summary','Evidence and verification'),el('p',s.verify),el('p','Source records: '+s.recordIds.join(', '),'meta'));for(const d of s.deadlines)more.append(el('p',d.recordId+' · source date '+d.date+' · '+d.days+' days (payer rule unverified)','meta'));details.append(more);
+  row.append(el('span',s.severity,'priority '+(s.severity==='critical'?'P0':s.severity==='attention'?'P1':'P3')),details);box.append(row);
+ }
+ if(!signals.length)box.append(el('p','No signals in this fictional rule set. This does not establish absence of revenue risk.','meta'));
+ const retired=(p.noLongerFlagged||[]).filter(x=>!scope||x.workspace===scope);
+ if(retired.length){const d=el('details');d.append(el('summary','No longer flagged ('+retired.length+')'));for(const r of retired)d.append(el('p',r.workspace+' · '+r.title+' · '+r.currentSource.map(x=>x.recordId+': '+x.status.replaceAll('_',' ')).join(', ')+' — '+r.interpretation,'meta'));box.append(d);}
+ box.append(el('p',p.qualification,'meta'));
+}
 function renderWorkload(scope){
  const box=$('workload-summary');
  const runs=snapshot.workloadRuns||[];
@@ -137,6 +157,7 @@ function renderWorkload(scope){
  if(report.sourceStale||snapshot.scenario?.revision&&snapshot.scenario.revision!==report.revision)box.append(el('p','Previous workday handoff — run workload for current source evidence.','callout'));
  if(scope&&report.scope!==scope&&report.scope!=='All demo practices'){box.append(el('p','Latest workload is for a different practice; run the selected practice to see its handoff.','meta'));return;}
  const rows=report.rows.filter(r=>!scope||r.workspace===scope);
+ if(report.prevention?.status==='available'){const signals=report.prevention.signals.filter(s=>!scope||s.workspace===scope);box.append(el('p','Preventive signals at run time: '+signals.length+' · '+signals.filter(s=>s.severity==='critical').length+' critical','meta'));}
  const n=key=>rows.filter(r=>r.outcome===key).length;
  box.append(el('p',n('investigated')+' new investigations · '+n('reused')+' reused · '+rows.filter(r=>r.decision==='escalate').length+' escalations · '+n('waiting_for_evidence')+' waiting · '+n('deferred_limit')+' deferred','meta'));
  for(const r of rows){const line=el('div',null,'alert-row');const detail=el('div');detail.append(el('strong',r.title),el('div',r.workspace+' · '+r.outcome.replaceAll('_',' ')+(r.quality?' · quality '+r.quality:'')+(r.repaired?' · repaired':'')+(r.decision?' · '+r.decision:'')+(r.action&&r.action!=='none'?' · '+r.action.replaceAll('_',' '):'')+' · '+r.next+(r.followup?' · Reminder '+r.followup.due:'') ,'meta'));if(r.decisionPlan)detail.append(el('p','Decision at run time: '+r.decisionPlan.preferredLabel+' — '+r.decisionPlan.reason,'meta'));line.append(el('span',r.priority,'priority '+r.priority),detail);box.append(line);}
@@ -151,7 +172,7 @@ async function loadReport(){
  try{const result=await request('report?'+new URLSearchParams({date,workspace}).toString());if(seq!==reportGeneration)return;report=result;
  const content=$('report-content');content.className='report-content';content.replaceChildren();
  const rows=[['New tasks',report.activity.sourceDiscovered],['Proposals',report.activity.proposalsCreated],['Advisory investigations',report.activity.advisoryInvestigations],['Quality holds',report.activity.qualityHolds],['Quality repairs',report.activity.qualityRepairs],['Experience feedback',report.activity.experienceFeedback],['Approved reviews',report.activity.approvedReviews],['Returned reviews',report.activity.returnedReviews],['Follow-ups due / overdue',report.currentBacklog.followupsDue],['Current backlog',report.currentBacklog.open],['Current illustrative exposure',money(report.currentBacklog.illustrativeExposure)]];
- const metrics=el('div',null,'report-grid');for(const [label,value] of rows){const cell=el('div');cell.append(el('small',label),el('strong',String(value)));metrics.append(cell);}content.append(metrics);if(report.currentDecisionPlans?.length){const d=el('details');d.append(el('summary','Current decision recommendations'));for(const item of report.currentDecisionPlans){d.append(el('p',item.priority+' · '+item.taskId+' · '+item.plan.preferredLabel+' — '+item.plan.reason,'meta'));}content.append(d);}content.append(el('p',report.qualification,'meta'));$('report-export').disabled=false;
+ const metrics=el('div',null,'report-grid');for(const [label,value] of rows){const cell=el('div');cell.append(el('small',label),el('strong',String(value)));metrics.append(cell);}content.append(metrics);if(report.currentPrevention?.status==='available')content.append(el('p','Current preventive signals: '+report.currentPrevention.totals.signals+' · '+report.currentPrevention.totals.critical+' critical · flagged claim balances '+money(report.currentPrevention.totals.claimBalance)+' · unmatched payments (separate) '+money(report.currentPrevention.totals.unmatchedPaymentAmount),'meta'));if(report.currentDecisionPlans?.length){const d=el('details');d.append(el('summary','Current decision recommendations'));for(const item of report.currentDecisionPlans){d.append(el('p',item.priority+' · '+item.taskId+' · '+item.plan.preferredLabel+' — '+item.plan.reason,'meta'));}content.append(d);}content.append(el('p',report.qualification,'meta'));$('report-export').disabled=false;
  }catch(e){if(seq===reportGeneration){report=null;$('report-export').disabled=true;$('report-content').textContent='Report unavailable.';notify(e.message)}}
 }
 async function loadSources(){try{const result=await request('sources');$('sources').replaceChildren();for(const source of result.sources){const item=el('div');const a=el('a',source.title);a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';item.append(a,el('small',source.publisher+' · '+source.scope));$('sources').append(item);}}catch(e){notify('Research directory unavailable.');}}

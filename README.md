@@ -1,8 +1,16 @@
 # RCM Intelligence Agent
 
-**Version 1.7.0 — experience memory and supervisor feedback**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 1.8.0 — preventive intelligence and observed risk signals**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Preventive intelligence (v1.8)
+
+After a complete scan that matches the exact shipped fictional source, the portfolio view flags rejection/denial reason families, missing pre-submission documentation, filing and appeal reminders, authorization expiry, unverified upcoming coverage, older outstanding claims and unmatched payment references. The deadline watch window is seven days (two or fewer days critical), and the aging demonstration threshold is 45 days. These are fixed demonstration assumptions, not payer rules.
+
+Compare current signals with the most recent earlier **observed** source revision, distinguishing persistent, new, reappearing and fewer flagged records. A new record in the same reason family can signal recurrence even if the total count is unchanged. No rate or loss forecast is inferred from the small fictional dataset. Signals no longer flagged are not proven resolved. Each signal includes a proposed owner role, preventive control, evidence IDs and verification checklist. Claim source balances are deduplicated across overlapping risks; unmatched payments are shown separately. Reviewed tasks may still carry source risk until evidence changes.
+
+The current panel, scoped operations export and saved workload handoff contain preventive signals. Stale, incomplete or mismatched source suspends the current report, and an older v1.7 state needs one fresh exact scan. All recommendations require authorized review; no new execution permissions, paid calls, or live records are introduced.
 
 ## Experience memory (v1.7)
 
