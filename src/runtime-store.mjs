@@ -1,0 +1,47 @@
+// Local synthetic runtime persistence. Not a production database or a tenant boundary.
+import { mkdir, readFile, open, rename, unlink } from 'node:fs/promises';
+import { resolve, dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+const FORMAT=1;
+export function emptyRuntime(){return {format:FORMAT,work:{tasks:[],audit:[]},active:null,runs:[],schedule:{intervalMs:null,nextRunAt:null},lastCompletedAt:null};}
+function check(state){
+ if(!state||state.format!==FORMAT||!Array.isArray(state.work?.tasks)||!Array.isArray(state.work?.audit)||!Array.isArray(state.runs)||!state.schedule||state.work.tasks.some(t=>t.synthetic!==true))throw Error('Invalid synthetic runtime snapshot');
+ if(state.active&&(!Array.isArray(state.active.ids)||!Array.isArray(state.active.records)))throw Error('Invalid run checkpoint');
+ return state;
+}
+export class RuntimeStore{
+ constructor(path){this.path=resolve(path);this.lock=this.path+'.lock';}
+ async read(){
+  try{return check(JSON.parse(await readFile(this.path,'utf8')));}
+  catch(e){if(e.code==='ENOENT')return emptyRuntime();throw e;}
+ }
+ async write(state){
+  check(state);
+  await mkdir(dirname(this.path),{recursive:true,mode:0o700});
+  const tmp=this.path+'.tmp-'+randomUUID();
+  let fd;
+  try{fd=await open(tmp,'wx',0o600);await fd.writeFile(JSON.stringify(state,null,2)+'\n');await fd.sync();await fd.close();fd=undefined;await rename(tmp,this.path);}
+  finally{if(fd)await fd.close();await unlink(tmp).catch(e=>{if(e.code!=='ENOENT')throw e;});}
+ }
+ async exclusive(fn){
+  await mkdir(dirname(this.path),{recursive:true,mode:0o700});
+  let fd;
+  try{fd=await open(this.lock,'wx',0o600);}
+  catch(e){if(e.code==='EEXIST')throw Error('Runtime is locked; another runner may be active. Use recover-lock only after verifying it has stopped.');throw e;}
+  try{await fd.writeFile(JSON.stringify({pid:process.pid,createdAt:new Date().toISOString()}));await fd.sync();return await fn();}
+  finally{await fd.close();await unlink(this.lock);}
+ }
+ async recoverLock(){
+  // Deliberately operator-initiated. Never evict a running or unknown process.
+  let raw;try{raw=await readFile(this.lock,'utf8');}catch(e){if(e.code==='ENOENT')return false;throw e;}
+  const owner=JSON.parse(raw);
+  if(!Number.isInteger(owner.pid)||owner.pid<=0)throw Error('Unknown lock owner; manual local inspection required');
+  try{process.kill(owner.pid,0);}
+  catch(e){
+   if(e.code!=='ESRCH')throw Error('Cannot establish that the lock owner stopped');
+   if(await readFile(this.lock,'utf8')!==raw)throw Error('Lock changed; refusing to remove');
+   await unlink(this.lock);return true;
+  }
+  throw Error('Lock owner still active; refusing recovery');
+ }
+}

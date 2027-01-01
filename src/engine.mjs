@@ -61,7 +61,7 @@ function record(state, event, task, actor, note, at) {
 }
 export function propose(state, id, today, at = new Date().toISOString()) {
   const task = state.tasks.find(t=>t.id===id);
-  if (!task || task.blocked || task.status === 'reviewed' || task.status === 'proposed') throw new Error('Task unavailable, blocked, or already proposed');
+  if (!task || task.blocked || task.status === 'reviewed' || task.status === 'proposed' || task.status === 'awaiting_followup') throw new Error('Task unavailable, blocked, or already proposed');
   const p = prioritize(task,today);
   const next = { ...state, tasks: state.tasks.map(t=>t.id===id?{...t,status:'proposed',proposal:p.recommendation}:t) };
   return record(next, 'proposal_created', task, 'rule-engine', p.recommendation, at);
@@ -74,8 +74,8 @@ export function review(state, id, actor, decision, note, at = new Date().toISOSt
   const next = { ...state, tasks: state.tasks.map(t=>t.id===id?{...t,status:decision==='approve'?'reviewed':'open',reviewNote:note}:t) };
   return record(next, 'review_'+decision, task, actor, note, at);
 }
-export function scan(state,today,workspace) {
+export function scan(state,today,workspace,at = new Date().toISOString()) {
   let next=state;
-  for (const t of rank(state.tasks,today,workspace)) if(t.status!=='proposed' && !t.blocked) next=propose(next,t.id,today);
+  for (const t of rank(state.tasks,today,workspace)) if(t.status!=='proposed' && t.status!=='awaiting_followup' && !t.blocked) next=propose(next,t.id,today,at);
   return next;
 }

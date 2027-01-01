@@ -13,3 +13,14 @@ No claim of legal compliance or certification is made.
 The portal server rejects non-GET requests. Browser/HTTP adapters accept only explicit HTTP loopback URLs and verify the simulator identity; records are strictly shaped and synthetic. The browser CLI also blocks non-loopback-origin network requests. These are demo controls, not production security isolation.
 
 Model planning is opt-in and bounded to checked-in fictional fixture content, an allowlisted output action and referenced source IDs. It uses no model tools, stores no API state by request, and cannot execute actions. The live API path is not verified; mocked transport tests cover request/response controls. Do not infer that the API's `store:false` request alone is HIPAA compliance. No secret belongs in source control.
+
+## v0.3 runtime boundaries
+
+Single-host local JSON checkpoints use temporary-file replacement with
+restricted file mode; no claim of power-loss durability is made. The local
+lock is advisory and PID-based; never run recovery while another process is
+active. The persisted file is deliberately ignored by git. Local state is
+not a secure multi-tenant store, and CLI review actor names are not authenticated
+identities. Never use real patient information, even in reviewer rationale.
+The local watcher executes only read-only synthetic scans and does not call
+OpenAI, a payer portal or a real EHR.
