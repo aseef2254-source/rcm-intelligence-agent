@@ -1,3 +1,4 @@
+import {BILLING_SECTIONS,sectionForPath,sectionForRecord,sectionPath} from './billing-navigation.mjs';
 import {surfaceRows} from './browser-semantics.mjs';
 import {applyMarker} from './portal-actions.mjs';
 import {operationIdValid,commandOf} from './execution-contract.mjs';
@@ -58,6 +59,16 @@ export async function servePortal(req,res,path,{store,portalStore,now,scenarioMo
  let stage=0,records;
  try{if(scenarioMode)stage=(await portalStore.read()).scenarioStage??0;records=scopedRecords(stage,store.workspace);}catch{result(res,500,'Scenario ledger unavailable','text/plain');return true;}
  const revised=portalLayout==='revised'||portalLayout==='adaptive'&&stage%2===1;
+ const context=count=>evidenceTable('Billing screen context',[[revised?'Snapshot version':'Source revision',revisionFor(stage)],[revised?'Account':'Practice',store.workspace],[revised?'Record total':'Visible record count',count]]);
+ const billingNav=()=>`<nav aria-label="Billing sections" class="panel detail-body"><ul>${BILLING_SECTIONS.map(s=>`<li><a href="${sectionPath(s.id)}">${esc(s.label)}</a></li>`).join('')}</ul></nav>`;
+ if(readOnly&&(path==='/portal'||sectionForPath(path))){
+  const section=sectionForPath(path);
+  const entries=section?records.filter(r=>sectionForRecord(r)===section.id):records;
+  const heading=section?section.headings[revised?1:0]:revised?'Account worklist':'Billing worklist';
+  const links=(revised?[...entries].reverse():entries).map(r=>`<li><a href="/portal/record/${esc(r.id)}">${esc(r.id)}</a> · ${esc(r.status.replaceAll('_',' '))} · $${r.balance}</li>`).join('');
+  const body=section?`<p><a href="/portal">Back to worklist</a></p><h1>${esc(heading)}</h1>${context(entries.length)}<section aria-label="Section records" class="panel detail-body">${links?`<ul>${links}</ul>`:'<p>No records in this section</p>'}</section>`:`<h1>${esc(heading)}</h1><p>Select a fictional billing section to investigate.</p>${context(entries.length)}${billingNav()}`;
+  result(res,200,shell(heading,body),'text/html');return true;
+ }
  if(path==='/portal/api/worklist'){result(res,200,JSON.stringify({ids:records.map(r=>r.id),revision:revisionFor(stage)}),'application/json');return true;}
  if(path.startsWith('/portal/api/records/')||path.startsWith('/portal/record/')){
   const id=path.split('/').at(-1),r=records.find(r=>r.id===id);
@@ -65,7 +76,7 @@ export async function servePortal(req,res,path,{store,portalStore,now,scenarioMo
   if(path.startsWith('/portal/api/'))result(res,200,JSON.stringify(r),'application/json');
   else {
    let markers;try{markers=((await portalStore.read()).portalReceipts||[]).filter(x=>x.recordId===id&&x.workspace===r.workspace);}catch{result(res,500,'Receipt ledger unavailable','text/plain');return true;}
-   result(res,200,shell(id,`<p><a href="/portal">Back to worklist</a></p><h1>${esc(id)}</h1><section class="panel detail-body"><h2>Record evidence</h2>${evidenceTable(revised?'Visible record details':'Record evidence',surfaceRows(r,{revised}))}${revised?'':`<pre data-synthetic-record>${esc(JSON.stringify(r,null,2))}</pre>`}</section><section class="panel detail-body"><h2>Internal investigation markers</h2><div data-marker-count>${markers.length}</div>${markers.map(m=>`<p data-operation-id="${esc(m.operationId)}">Investigation marker recorded · ${esc(m.recordedAt)}</p>`).join('')}</section>${readOnly?'':`<section class="panel detail-body"><h2>Record approved investigation marker</h2><p>Only a previously approved fictional operation reference for this record is accepted. No clinical or financial fields change.</p><form ${revised?'':'data-practice-marker'} aria-label="${revised?'Approved investigation':'Investigation marker form'}" method="post" action="/portal/record/${esc(id)}/marker"><label for="operation-id">${revised?'Operation reference':'Approved operation reference'}</label><input id="operation-id" name="operationId" type="text" required maxlength="36" autocomplete="off"><button class="secondary" type="submit">${revised?'Save investigation marker':'Record investigation marker'}</button></form></section>`}`),'text/html');}
+   result(res,200,shell(id,`<p><a href="/portal">Back to worklist</a></p><h1>${esc(id)}</h1>${readOnly?context(1):''}<section class="panel detail-body"><h2>Record evidence</h2>${evidenceTable(revised?'Visible record details':'Record evidence',surfaceRows(r,{revised}))}${revised?'':`<pre data-synthetic-record>${esc(JSON.stringify(r,null,2))}</pre>`}</section><section class="panel detail-body"><h2>Internal investigation markers</h2><div data-marker-count>${markers.length}</div>${markers.map(m=>`<p data-operation-id="${esc(m.operationId)}">Investigation marker recorded · ${esc(m.recordedAt)}</p>`).join('')}</section>${readOnly?'':`<section class="panel detail-body"><h2>Record approved investigation marker</h2><p>Only a previously approved fictional operation reference for this record is accepted. No clinical or financial fields change.</p><form ${revised?'':'data-practice-marker'} aria-label="${revised?'Approved investigation':'Investigation marker form'}" method="post" action="/portal/record/${esc(id)}/marker"><label for="operation-id">${revised?'Operation reference':'Approved operation reference'}</label><input id="operation-id" name="operationId" type="text" required maxlength="36" autocomplete="off"><button class="secondary" type="submit">${revised?'Save investigation marker':'Record investigation marker'}</button></form></section>`}`),'text/html');}
   return true;
  }
  if(path==='/portal'){

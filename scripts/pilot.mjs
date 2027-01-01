@@ -88,7 +88,7 @@ try{
   }
   // Fresh random role keys are displayed only in the local terminal; they are
   // not saved in any file, URL, browser history, package, or status response.
-  console.log('\nREADY — RCM Intelligence Agent 2.7 (FICTIONAL DATA ONLY)');
+  console.log('\nREADY — RCM Intelligence Agent 2.8 (FICTIONAL DATA ONLY)');
   console.log('Open: '+url+'\nPractice: '+workspace+'\nMode: '+options.mode+'\nTransport: '+(options.attach?'Dedicated manually authenticated Chromium (read-only attach)':browser?'Restricted Chromium browser':'Local simulator API')+'\nState: stopped until supervisor resumes.');
   console.log('\nChoose Supervisor on the sign-in screen and paste this temporary fictional key:\nSupervisor key: '+keys.supervisor);
   console.log('Operator key: '+keys.operator+'\nViewer key: '+keys.viewer+'\nKeep these only in this local terminal. Do not share or use client passwords. New keys on every launch.');

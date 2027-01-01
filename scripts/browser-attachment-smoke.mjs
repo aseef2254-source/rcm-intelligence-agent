@@ -24,6 +24,7 @@ try{
  controller=await launchAttachBrowser({chromium,origin,workspace,headlessTest:true});
  manual=await chromium.connectOverCDP(controller.testEndpoint);
  const page=manual.contexts()[0].pages()[0];
+ const navigations=[];page.on('framenavigated',f=>{if(f===page.mainFrame())navigations.push(new URL(f.url()).pathname);});
  await page.getByRole('heading',{name:'Sign in'}).waitFor();
  const login=await fetch(origin+'/security/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({role:'supervisor',key:keys.supervisor})});
  assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
@@ -37,6 +38,7 @@ try{
  await page.getByRole('heading',{name:'Billing worklist'}).waitFor();
  await ok(post('/runtime/api/browser-attach'));
  assert.equal(controller.status().state,'attached');
+ for(const section of ['filing','claims','coverage','payments'])assert.ok(navigations.includes('/portal/worklist/'+section),'must click visible section '+section);
  const run=await ok(post('/runtime/api/workload',{workspace,strategy:'portfolio',limit:12}));
  assert.equal(run.kind,'workload_completed');assert.equal(run.queue.length,5);assert.ok(run.queue.every(q=>q.workspace===workspace&&!q.canExecute));assert.equal(run.executions.length,0);
  assert.ok(run.workflowCycle.rows.every(r=>!r.actions.includes('approve_marker')));
@@ -44,10 +46,17 @@ try{
  await ok(post('/runtime/api/scenario-advance',{stage:0}));
  const next=await ok(post('/runtime/api/scan'));assert.equal(next.scenario.stage,1);assert.equal(next.kind,'completed');
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
+ await ok(post('/runtime/api/scenario-advance',{stage:1}));
+ const moved=await ok(post('/runtime/api/scan'));assert.equal(moved.kind,'completed');
+ assert.equal((await store.read()).lastSourceRevision,'demo-stage-2');
+ // The paid claim moves out of filing to claim follow-up and a new appointment appears.
+ const adapter=controller.adapter();
+ assert.equal((await adapter.readRecord('SIM-101')).status,'paid');
+ assert.equal((await adapter.readRecord('SIM-114')).kind,'appointment');
  // Revoke only the attached human session. No re-authentication or new page.
  for(const [id,s] of security.sessions)if(s.role==='viewer')security.sessions.delete(id);
  const expired=await ok(post('/runtime/api/scan'));assert.notEqual(expired.kind,'completed');assert.equal(controller.status().state,'blocked');
- assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
+ assert.equal((await store.read()).lastSourceRevision,'demo-stage-2');
  await ok(post('/runtime/api/browser-detach'));assert.equal(controller.status().state,'waiting');
- console.log('PASS existing signed-in fictional Chromium attachment, semantic navigation, write block, session expiry and detach');
+ console.log('PASS existing signed-in fictional Chromium attachment, all billing sections, revised layout, moved claim, write block, session expiry and detach');
 }finally{await manual?.close().catch(()=>{});await controller?.close();await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});}

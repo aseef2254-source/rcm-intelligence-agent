@@ -5,7 +5,8 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {simulatorOrigin} from './portal-adapter.mjs';
-import {decodeVisibleRecord,uniqueVisible,visibleRows,visibleWorklist} from './browser-semantics.mjs';
+import {decodeVisibleRecord,uniqueVisible,visibleRows} from './browser-semantics.mjs';
+import {BILLING_SECTIONS,isBillingPath,sectionPath,sectionForRecord,screenContext,checkedLink,billingLinks,sectionRecords,reconcileSections} from './billing-navigation.mjs';
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
 const validRecord=id=>typeof id==='string'&&/^SIM-[0-9]{3,6}$/.test(id);
 export function parseDevToolsPort(text){
@@ -18,12 +19,12 @@ export function allowedAttachedRequest(origin,url,method,expected,isMain){
  if(method!=='GET')return false;
  if(url===origin+'/style.css'&&!isMain)return true;
  if(!isMain||url!==expected)return false;
- try{const u=new URL(url);return u.origin===origin&&!u.search&&!u.hash&&!u.username&&!u.password&&(u.pathname==='/portal'||/^\/portal\/record\/SIM-[0-9]{3,6}$/.test(u.pathname));}catch{return false;}
+ try{const u=new URL(url);return u.origin===origin&&!u.search&&!u.hash&&!u.username&&!u.password&&isBillingPath(u.pathname);}catch{return false;}
 }
 export class AttachedReadOnlyPage{
  constructor(origin,page,workspace){
   this.origin=simulatorOrigin(origin);this.page=page;this.workspace=workspace;
-  this.current=this.origin+'/portal';this.expected=null;this.reason=null;this.active=false;
+  this.current=this.origin+'/portal';this.expected=null;this.reason=null;this.active=false;this.catalog=null;
   this.onClose=()=>this.fail('Browser tab closed or crashed');
   this.onNavigation=frame=>{if(frame===page.mainFrame()&&frame.url()!==this.expected)this.fail('Unexpected tab navigation');};
   this.onPage=p=>{if(p!==page)this.fail('Additional tab opened; detach and explicitly reconnect');};
@@ -44,11 +45,11 @@ export class AttachedReadOnlyPage{
   this.page.on('framenavigated',this.onNavigation);this.page.on('close',this.onClose);this.page.on('crash',this.onClose);this.page.context().on('page',this.onPage);
   this.active=true;
   await this.navigate('/portal',()=>this.page.reload({waitUntil:'domcontentloaded'}));
-  await this.revisionOnPage();await visibleWorklist(this.page,this.origin);this.check();
+  await this.catalogOnHome();this.check();
  }
  async navigate(path,action){
   this.check();const dest=this.origin+path;
-  if(!(path==='/portal'||/^\/portal\/record\/SIM-[0-9]{3,6}$/.test(path)))throw Error('Unsupported fictional browser destination');
+  if(!isBillingPath(path))throw Error('Unsupported fictional browser destination');
   if(this.expected)throw Error('Attached browser navigation already active');
   this.expected=dest;
   try{
@@ -60,29 +61,61 @@ export class AttachedReadOnlyPage{
   }catch(e){this.fail('Session expired, navigation failed or unexpected screen');throw Error(this.reason);}
   finally{this.expected=null;}
  }
- async revisionOnPage(){
-  const rows=await visibleRows(this.page,'Worklist context');
-  if(rows.length!==1||!['Source revision','Snapshot version'].includes(rows[0][0])||!/^demo-stage-[0-3]$/.test(rows[0][1]))throw Error('Unknown worklist context');
-  return rows[0][1];
+ async click(path,link){
+  await this.navigate(path,async()=>{await link.scrollIntoViewIfNeeded();const [response]=await Promise.all([this.page.waitForResponse(r=>r.url()===this.origin+path&&r.request().isNavigationRequest()),link.click()]);return response;});
  }
+ async contextOnPage(){return screenContext(this.page,new URL(this.current).pathname,this.workspace);}
  async onWorklist(){
   this.check();
-  // Reload the authenticated page each time to verify fresh session and source.
-  await this.navigate('/portal',()=>this.page.goto(this.origin+'/portal',{waitUntil:'domcontentloaded'}));
+  if(this.current!==this.origin+'/portal'){
+   await this.contextOnPage();
+   await this.click('/portal',await checkedLink(this.page.getByRole('link',{name:'Back to worklist',exact:true}),'/portal'));
+  }else await this.navigate('/portal',()=>this.page.reload({waitUntil:'domcontentloaded'}));
+  const context=await this.contextOnPage();
+  if(context.screen!=='home')throw Error('Expected billing home');
+  if(this.catalog?.revision!==context.revision)this.catalog=null;
+  return context;
+ }
+ async openSection(section){
+  const links=await billingLinks(this.page);
+  await this.click(sectionPath(section),links.get(section));
+  const context=await this.contextOnPage();
+  if(context.screen!==section)throw Error('Unexpected billing section');
+  return context;
+ }
+ async catalogOnHome(){
+  const home=await this.contextOnPage();
+  if(home.screen!=='home')throw Error('Expected billing home');
+  const sections=[];
+  for(const s of BILLING_SECTIONS){
+   const context=await this.openSection(s.id),records=await sectionRecords(this.page,context);
+   sections.push({...context,ids:records.map(r=>r.id)});
+   const returned=await this.onWorklist();
+   if(returned.revision!==home.revision||returned.count!==home.count)throw Error('Billing snapshot changed during navigation');
+  }
+  this.catalog={revision:home.revision,ids:reconcileSections(home,sections)};
+  return this.catalog;
  }
  async safe(fn){try{this.check();const result=await fn();this.check();return result;}catch(e){this.fail('Browser evidence or session could not be verified');throw Error(this.reason);}}
- async readRevision(){return this.safe(async()=>{await this.onWorklist();return this.revisionOnPage();});}
- async listIds(){return this.safe(async()=>{await this.onWorklist();return (await visibleWorklist(this.page,this.origin)).map(x=>x.id).sort();});}
+ async readRevision(){return this.safe(async()=>{const home=await this.onWorklist();await billingLinks(this.page);return home.revision;});}
+ async listIds(){return this.safe(async()=>{await this.onWorklist();return [...(await this.catalogOnHome()).ids.keys()].sort();});}
  async readRecord(id){
   if(!validRecord(id))throw Error('Invalid fictional record reference');
   return this.safe(async()=>{
-   await this.onWorklist();
-   const choice=(await visibleWorklist(this.page,this.origin)).find(x=>x.id===id);if(!choice)throw Error('Record not in visible worklist');
-   const path='/portal/record/'+id;
-   await this.navigate(path,async()=>{await choice.link.scrollIntoViewIfNeeded();const [response]=await Promise.all([this.page.waitForResponse(r=>r.url()===this.origin+path&&r.request().isNavigationRequest()),choice.link.click()]);return response;});
-   await uniqueVisible(this.page.getByRole('heading',{level:1,name:id,exact:true}),'record heading');
+   const home=await this.onWorklist(),catalog=this.catalog??await this.catalogOnHome();
+   const section=catalog.ids.get(id);
+   if(!section)throw Error('Record not in verified billing sections');
+   const context=await this.openSection(section);
+   if(context.revision!==home.revision)throw Error('Billing source revision changed');
+   const records=await sectionRecords(this.page,context);
+   const expected=[...catalog.ids].filter(([,s])=>s===section).map(([id])=>id).sort();
+   if(JSON.stringify(records.map(r=>r.id).sort())!==JSON.stringify(expected))throw Error('Billing section membership changed');
+   const choice=records.find(x=>x.id===id);
+   await this.click('/portal/record/'+id,choice.link);
+   const detail=await this.contextOnPage();
+   if(detail.screen!=='record'||detail.revision!==home.revision||detail.count!==1)throw Error('Unexpected record screen context');
    const record=decodeVisibleRecord(await visibleRows(this.page,/^(Record evidence|Visible record details)$/));
-   if(record.id!==id||record.workspace!==this.workspace)throw Error('Source scope mismatch');
+   if(record.id!==id||record.workspace!==this.workspace||sectionForRecord(record)!==section)throw Error('Source scope or category mismatch');
    return record;
   });
  }

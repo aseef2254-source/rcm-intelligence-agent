@@ -1,4 +1,4 @@
-# Manually authenticated browser attachment — v2.7
+# Manually authenticated browser attachment — v2.8
 
 This rehearsal connects the agent to a tab that is **already open and signed into the fictional portal**, rather than having the agent create a fresh automation page or inject an internal portal access key. The real browser transport uses Chromium DevTools Protocol. This is not integration with an existing personal Chrome profile, SimplePractice, TherapyNotes, BestNotes or any payer system.
 
@@ -15,7 +15,7 @@ Choose Practice A and replay, or Practice B. A dedicated Chromium window will op
 2. In your normal browser, sign in to the local console as **Supervisor**, using the separate temporary fictional Supervisor key.
 3. Click **Arm fictional agent**.
 4. Click **Attach fictional browser**. This explicitly authorizes the agent to use the dedicated tab. The agent verifies the genuine loopback simulator response and worklist before reading anything.
-5. Click **Prepare prioritized work**. The agent reopens the visible worklist, scrolls to and clicks the selected visible record links, reads semantic evidence fields and verifies record identity and practice scope. It uses the existing viewer session, without requesting or copying login secrets.
+5. Click **Prepare prioritized work**. The agent identifies the billing home, visits each of four visible billing sections, reconciles their counts and snapshot revisions, then scrolls to and clicks visible record links. It verifies the record screen, practice, identity and category before reading evidence. It uses the existing viewer session, without requesting or copying login secrets.
 6. Inspect recommendations in the supervisor console. Approving an internal review updates local fictional task history only. The attached mode does not support even fictional portal marker writes; all portal writes and unattended scheduling are blocked server-side.
 7. To end, emergency-stop the agent, detach, sign out and close the launcher with Ctrl+C. The launcher closes its dedicated browser and deletes that temporary profile on normal shutdown. It must never close or modify your ordinary Chrome instance.
 
