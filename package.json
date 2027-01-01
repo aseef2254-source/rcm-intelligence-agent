@@ -1,0 +1,14 @@
+{
+  "name": "rcm-intelligence-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Synthetic, auditable healthcare revenue cycle workflow agent prototype",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "demo": "node src/demo.mjs",
+    "serve": "node src/server.mjs"
+  },
+  "engines": { "node": ">=20" }
+}
