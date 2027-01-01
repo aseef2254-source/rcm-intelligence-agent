@@ -1,5 +1,7 @@
 import {configureSchedule,tick,retryFailed,reviewPersisted} from './runtime.mjs';
 import {summarize} from './monitor.mjs';
+import {dailyReport} from './operations-report.mjs';
+import {PRIMARY_SOURCES} from './policy-research.mjs';
 const MAX_BODY=4096;
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body));};
 const error=(status,message)=>Object.assign(Error(message),{status});
@@ -21,6 +23,12 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
  try{
   const origin=localOrigin(req),status=async()=>({...summarize(await store.read(),now()),schedulerEnabled});
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
+  if(req.method==='GET'&&path==='/runtime/api/sources'){json(res,200,{scope:'Directory only — not a policy decision',sources:PRIMARY_SOURCES});return true;}
+  if(req.method==='GET'&&path==='/runtime/api/report'){
+   const params=new URL(req.url,origin).searchParams,date=params.get('date')||now().slice(0,10),workspace=params.get('workspace')||'';
+   if([...params.keys()].some(k=>!['date','workspace'].includes(k)))throw error(400,'Unexpected report parameter');
+   try{json(res,200,dailyReport(await store.read(),date,now(),workspace));}catch(e){if(/Invalid report|Invalid simulated workspace/.test(e.message))throw error(400,e.message);throw e;}return true;
+  }
   if(req.method!=='POST')throw error(405,'Unsupported method');
   // Loopback is not authentication; reject cross-origin writes and non-JSON forms.
   if(req.headers.origin!==origin)throw error(403,'Same-origin request required');

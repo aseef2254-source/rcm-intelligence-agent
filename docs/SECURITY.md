@@ -36,3 +36,13 @@ schedule prevents future timed work but may not interrupt a run that already
 holds the local lock. The recent audit export is limited to 200 events; the
 ignored local file retains the full local audit history. No real PHI belongs
 in this application.
+
+### v0.5 decision quality and reporting
+
+No actual payer rules, patient-level data, or private payer contracts should
+be supplied. The source directory links to public official sites only; the
+app does not fetch policy text or transmit records to those sites. Reports
+are synthetic local exports, not financial statements or claim-resolution
+evidence. The advisory gate permits only listed investigative actions with
+source IDs, uncertainty and review. The gate does not prove semantic
+correctness or make the prototype suitable for HIPAA-regulated data.

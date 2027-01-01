@@ -21,9 +21,14 @@ try{
  const records=await readWorklist(new BrowserPortalAdapter(origin,page));assert.equal(records.length,12);
  await page.goto(origin);await page.getByRole('button',{name:'Discover & scan'}).click();
  await page.waitForFunction(()=>document.querySelector('#pending').textContent==='8');
+ await page.getByRole('heading',{name:'Root-cause hypothesis'}).waitFor();
+ await page.getByRole('heading',{name:'Payer policy — unverified'}).waitFor();
  await page.locator('#rationale').fill('Reviewed fictional evidence.');await page.getByRole('button',{name:'Mark reviewed'}).click();
  await page.waitForFunction(()=>document.querySelector('#pending').textContent==='7');
  await page.reload();await page.waitForFunction(()=>document.querySelector('#pending').textContent==='7');
+ await page.locator('#report-date').fill('2027-01-01');await page.getByRole('button',{name:'Generate report'}).click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#report-content .report-grid > div')].some(x=>x.textContent==='Approved reviews1'));
+ await page.waitForFunction(()=>document.querySelectorAll('#sources a').length===5);
  await page.locator('#workspace').selectOption('Demo Practice B');assert.equal(await page.locator('#open').textContent(),'4');
  await page.locator('#workspace').selectOption('');await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

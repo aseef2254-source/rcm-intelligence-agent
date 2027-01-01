@@ -46,3 +46,14 @@ synthetic source evidence. Local HTTP integration tests cover restarts,
 same-origin enforcement, stale reviews and timer execution. A real browser
 test is included, but the current execution environment has no installed
 Chromium binary and its result is not verified.
+
+### Investigative intelligence (v0.5)
+
+Deterministic task discovery and priority remain the source of the work queue.
+The knowledge module enriches each task with original investigation guidance
+and source facts; it cannot change the queue or act on a claim. The advisory
+gate separately checks the optional model's structured response; it is a
+guardrail, not an assessment of all real-world correctness. The policy
+research module is an offline directory with synthetic evidence scope checks.
+No live research or policy interpretation is automated. Daily reporting
+reads persisted audit and current queue data without changing either.

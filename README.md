@@ -102,10 +102,32 @@ above, then run `npm run test:browser`. The test uses the real synthetic browser
 adapter, scans through the UI, reviews a recommendation, reloads and checks
 persisted state, verifies workspace filtering and mobile overflow. The GitHub
 Actions workflow defines a browser test job; local execution was blocked by
-the missing Chromium executable, so browser execution is not yet verified.
+the missing Chromium executable. The v0.4.0 GitHub Actions test and real Chromium browser jobs subsequently passed.
 
 The browser API accepts localhost requests only, limits JSON request size,
 checks exact allowed fields and requires same-origin POSTs. These controls are
 not authentication or production authorization. All data and notes must remain
 fictional. The audit export includes the latest 200 events; full local history
 remains in the ignored runtime file.
+
+## Version 0.5.0 — investigative intelligence
+
+- Nine workflow-specific investigative playbooks separate source facts,
+  unconfirmed root-cause hypotheses, checklists and prevention controls.
+- A primary-source directory provides Medicare FFS and Oregon Medicaid FFS
+  research starting points. It does not establish applicable rules on claims.
+  Exact payer, product, jurisdiction, service date, code and network/provider
+  context must be established. Fictional evidence checks flag scope mismatch,
+  date mismatch and conflicting findings. See [knowledge reference](knowledge/READ_ME.md).
+- An advisory quality gate rejects actions outside the investigative allowlist,
+  unsupported evidence IDs, omitted uncertainty and missing human review.
+  Grouped recommendations must reference every affected source record.
+- The operations report shows UTC-date activity, current backlog, illustrative
+  exposure, workflow distribution and escalations. Export structured JSON
+  from the console. Reviewed recommendations are not recovered revenue.
+  Scan history is bounded to the latest 100 retained runs; workspace-specific
+  scan counts are not attributed because each scan is global.
+- Run `npm test` for the regression and decision-quality tests. They evaluate
+  synthetic fixtures and guardrails, not real-world clinical, billing or model
+  accuracy. No model API call, actual payer verification or external action
+  is required to run the demo. The optional advisory model remains mock-tested.

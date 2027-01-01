@@ -1,10 +1,11 @@
 import {rank} from './engine.mjs';
+import {decisionBrief} from './knowledge.mjs';
 const elapsed=(a,b)=>Date.parse(a)-Date.parse(b);
 export function summarize(state,now=new Date().toISOString()){
  const today=now.slice(0,10),queue=rank(state.work.tasks,today);
  const proposalIds=new Map();
  for(const e of state.work.audit)if(e.event==='proposal_created')proposalIds.set(e.taskId,e.id);
- const workQueue=queue.map(t=>({...t,reviewToken:t.status==='proposed'?proposalIds.get(t.id)??null:null}));
+ const workQueue=queue.map(t=>({...t,brief:decisionBrief(t),reviewToken:t.status==='proposed'?proposalIds.get(t.id)??null:null}));
  const alerts=[];
  for(const t of workQueue){
   if(t.priority==='P0')alerts.push({id:'deadline:'+t.id,severity:'critical',title:t.days<0?'Deadline passed — verify recovery options':'Urgent source deadline',taskId:t.id,workspace:t.workspace,message:t.title});

@@ -4,12 +4,13 @@ const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximum
 const stamp=value=>value?new Date(value).toLocaleString():'—';
 let snapshot=null,selected=null,mutating=false,fetching=false,generation=0;
 const drafts=new Map();
+let report=null,reportGeneration=0;
 function notify(message){$('notice').textContent=message;setTimeout(()=>{if($('notice').textContent===message)$('notice').textContent=''},3500)}
 function button(label,cls,fn){const b=el('button',label,cls);b.addEventListener('click',fn);return b}
 async function request(path,payload){const r=await fetch('/runtime/api/'+path,payload===undefined?{method:'GET',cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Runtime request failed');return data}
 function setButtons(){for(const id of ['scan','schedule','pause','retry','refresh'])$(id).disabled=mutating||!snapshot||(id==='schedule'&&!snapshot.schedulerEnabled)||(id==='pause'&&!snapshot.schedule.intervalMs);}
 async function mutate(path,payload){
- if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();notify(({completed:'Synthetic scan completed.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
+ if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
  catch(e){notify(e.message);}finally{mutating=false;setButtons()}
 }
 async function refresh(silent=false){
@@ -52,6 +53,7 @@ function render(){
   const list=el('ul');for(const reason of t.reasons)list.append(el('li',reason));b.append(list);
   if(t.evidence?.length){b.append(el('h4','Source records'));const links=el('div',null,'source-links');for(const e of t.evidence){const a=el('a',e.recordId);a.href='/portal/record/'+encodeURIComponent(e.recordId);links.append(a);}b.append(links);}
   b.append(el('h4','Proposed next action'),el('div',t.recommendation,'callout'),el('p','Evidence: '+t.evidenceStatus,'meta'));
+  if(t.brief){b.append(el('h4','Root-cause hypothesis'),el('p',t.brief.hypothesis));const findings=el('div',null,'brief-facts');for(const fact of t.brief.sourceFacts){const row=el('div',null,'brief-fact');row.append(el('strong',fact.recordId));const ul=el('ul');for(const obs of fact.observations)ul.append(el('li',obs.name+': '+String(obs.value).replaceAll('_',' ')));row.append(ul);findings.append(row);}b.append(el('h4','Observed source facts'),findings,el('h4','Investigation checklist'));const steps=el('ol');for(const step of t.brief.investigate)steps.append(el('li',step));b.append(steps,el('h4','Prevent recurrence'),el('div',t.brief.prevention.join(' '),'callout'),el('h4','Payer policy — unverified'),el('p',t.brief.policy.message),el('p','Missing scope: '+t.brief.policy.missingScope.join(', '),'meta'));}
   if(t.blocked||t.status==='awaiting_followup')b.append(el('p','Waiting for new source evidence. No external follow-up is performed.','callout'));
   else if(t.status==='proposed'){
    const key=t.id+':'+t.reviewToken;const l=el('label','Review rationale (synthetic only)');l.htmlFor='rationale';const note=el('textarea');note.id='rationale';note.maxLength=500;note.rows=3;note.placeholder='Record why you approved or returned this proposal.';note.value=drafts.get(key)||'';note.addEventListener('input',()=>drafts.set(key,note.value));b.append(l,note);
@@ -64,8 +66,20 @@ function render(){
  if(!logs.length)$('audit').append(el('p','Run a scan to create the first audit entries.','empty'));
  for(const a of logs){const row=el('div',null,'audit-row');const first=el('div',a.event.replaceAll('_',' '));first.append(el('small',a.at));const second=el('div',a.taskId);second.append(el('small',a.workspace+' · '+a.actor));row.append(first,second,el('div',a.note));$('audit').append(row)}
 }
-$('workspace').addEventListener('change',()=>{selected=null;render()});
+$('workspace').addEventListener('change',()=>{selected=null;render();loadReport()});
 $('scan').addEventListener('click',()=>mutate('scan',{}));$('refresh').addEventListener('click',()=>refresh());
 $('schedule').addEventListener('click',()=>mutate('schedule',{minutes:Number($('interval').value)}));$('pause').addEventListener('click',()=>mutate('pause',{}));$('retry').addEventListener('click',()=>mutate('retry',{}));
 $('export').addEventListener('click',()=>{if(!snapshot)return;const data=snapshot.audit.filter(a=>!$('workspace').value||a.workspace===$('workspace').value);const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='synthetic-rcm-recent-audit.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)});
-setButtons();refresh();setInterval(()=>refresh(true),2500);
+async function loadReport(){
+ const seq=++reportGeneration;report=null;$('report-export').disabled=true;$('report-content').textContent='Generating report…';const date=$('report-date').value;const workspace=$('workspace').value;
+ try{const result=await request('report?'+new URLSearchParams({date,workspace}).toString());if(seq!==reportGeneration)return;report=result;
+ const content=$('report-content');content.className='report-content';content.replaceChildren();
+ const rows=[['New tasks',report.activity.sourceDiscovered],['Proposals',report.activity.proposalsCreated],['Approved reviews',report.activity.approvedReviews],['Returned reviews',report.activity.returnedReviews],['Current backlog',report.currentBacklog.open],['Current illustrative exposure',money(report.currentBacklog.illustrativeExposure)]];
+ const metrics=el('div',null,'report-grid');for(const [label,value] of rows){const cell=el('div');cell.append(el('small',label),el('strong',String(value)));metrics.append(cell);}content.append(metrics,el('p',report.qualification,'meta'));$('report-export').disabled=false;
+ }catch(e){if(seq===reportGeneration){report=null;$('report-export').disabled=true;$('report-content').textContent='Report unavailable.';notify(e.message)}}
+}
+async function loadSources(){try{const result=await request('sources');$('sources').replaceChildren();for(const source of result.sources){const item=el('div');const a=el('a',source.title);a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';item.append(a,el('small',source.publisher+' · '+source.scope));$('sources').append(item);}}catch(e){notify('Research directory unavailable.');}}
+$('report-date').value=new Date().toISOString().slice(0,10);
+$('report-refresh').addEventListener('click',loadReport);$('report-date').addEventListener('change',loadReport);
+$('report-export').addEventListener('click',()=>{if(!report)return;const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='synthetic-rcm-operations-'+report.date+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+setButtons();refresh();loadSources();loadReport();setInterval(()=>refresh(true),2500);

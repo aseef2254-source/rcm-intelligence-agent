@@ -76,3 +76,13 @@ test('schedule is explicitly enabled, timer executes once, pause clears next sca
 test('timer cannot be configured through a server with no scheduler', async t=>{
  const {start}=await local(t);const app=await start();assert.equal((await app.post('schedule',{minutes:15})).status,409);
 });
+test('report API exposes date-scoped counts and primary-source directory, rejects unexpected scope',async t=>{
+ const {start}=await local(t);const app=await start();
+ const data=await (await app.post('scan')).json();assert.ok(data.queue.every(t=>t.brief.policy.status==='unverified'));
+ const report=await (await app.get('report?date=2027-01-01')).json();
+ assert.equal(report.activity.completedScans,1);assert.equal(report.activity.proposalsCreated,8);assert.equal(report.currentBacklog.open,9);
+ assert.equal((await app.get('report?date=2027-02-30')).status,400);
+ assert.equal((await app.get('report?date=2027-01-01&workspace=Other')).status,400);
+ assert.equal((await app.get('report?date=2027-01-01&unknown=x')).status,400);
+ const sources=await (await app.get('sources')).json();assert.equal(sources.sources.length,5);
+});
