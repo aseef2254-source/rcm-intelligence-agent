@@ -1,8 +1,12 @@
 # RCM Intelligence Agent
 
-**Version 1.8.0 — preventive intelligence and observed risk signals**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 1.9.0 — managed portfolio operations**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Operations manager (v1.9)
+
+Choose a capacity of 1–12 new offline investigations and run a managed shift. Strict priority tiers precede fair allocation across practices within each tier. Verified existing recommendations are reused, unresolved dependencies and quality/receipt holds are routed for supervisor review, and deferred tasks stay open. The consolidated plan and actual workload results are separate and practice-scoped in the exported daily report. A local, opt-in managed schedule uses the same scope and capacity while the server is running. No staff notifications, live patient data, production billing actions or paid API calls.
 
 ## Preventive intelligence (v1.8)
 

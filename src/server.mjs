@@ -41,7 +41,7 @@ export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE|
     const state=await store.read();
     // Server timer acts only if the operator enabled a schedule.
     if(state.schedule.intervalMs&&state.active?.status!=='failed'){
-     if(state.schedule.mode==='workload')await runDailyWork({store,adapter:adapterFor(origin),now:now(),force:false,workspace:state.schedule.workspace});
+     if(state.schedule.mode==='workload')await runDailyWork({store,adapter:adapterFor(origin),now:now(),force:false,workspace:state.schedule.workspace,strategy:state.schedule.strategy??'priority',limit:state.schedule.limit??12});
      else await tick({store,adapter:adapterFor(origin),now:now()});
     }
    }catch(e){if(!/locked/.test(e.message))console.error('Synthetic scheduler could not advance; inspect local state.');}

@@ -100,5 +100,12 @@ try{
  await consolePage.waitForFunction(()=>document.querySelector('#workload-summary').textContent.includes('0 new investigations'),{},{timeout:120000});
  assert.ok((await store.read()).workloadRuns.at(-1).counts.reused>0);
  assert.equal(traffic.filter(r=>r.method==='POST').length,1);
+ await consolePage.locator('#operations-capacity').selectOption('1');
+ await consolePage.getByRole('button',{name:'Run managed shift',exact:true}).click();
+ await consolePage.waitForFunction(()=>document.querySelector('#workload-summary').textContent.includes('managed shift · completed'),{},{timeout:120000});
+ const managed=(await store.read()).workloadRuns.at(-1);
+ assert.equal(managed.strategy,'portfolio');assert.equal(managed.limit,1);assert.equal(managed.operationsPlan.status,'available');assert.ok(managed.counts.investigated<=1);
+ await consolePage.locator('#operations-manager').getByText(/Last managed plan/).waitFor();
+ assert.equal(traffic.filter(r=>r.method==='POST').length,1);
  console.log('Real Chromium browser-only source navigation, native approved form submission, separate receipt re-open, unchanged claim, next-stage scan and repeat-safe workload handoff passed.');
 }finally{await consolePage?.close();await context?.close();await browser?.close();if(server.listening)await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});}

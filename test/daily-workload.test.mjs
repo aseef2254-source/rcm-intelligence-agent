@@ -66,3 +66,47 @@ test('HTTP workload ignores configured paid transport and reports activity, bloc
  const report=await (await fetch(o+'/runtime/api/report?date='+stageInfo(0).date)).json();assert.equal(report.activity.advisoryInvestigations,9);assert.equal(report.workloadHandoffs[0].rows.length,9);
  const scoped=await (await fetch(o+'/runtime/api/report?date='+stageInfo(0).date+'&workspace=Demo%20Practice%20A')).json();assert.ok(scoped.workloadHandoffs[0].rows.every(x=>x.workspace==='Demo Practice A'));
 });
+
+test('managed shift allocates strictly by priority, preserves handoffs and respects capacity and scope',async t=>{
+ const s=await setup(t),r=await runDailyWork({...s,now:NOW,strategy:'portfolio',limit:2});
+ assert.equal(r.kind,'workload_completed');const plan=r.report.operationsPlan;
+ assert.equal(plan.status,'available');assert.equal(plan.totals.open,9);
+ assert.equal(plan.totals.assigned,2);assert.equal(r.report.counts.investigated,2);
+ assert.ok(plan.totals.dependency>0);assert.ok(r.report.counts.supervisor_handoff>0);
+ assert.ok(plan.totals.deferred>0);assert.equal(r.report.rows.length,9);
+ assert.equal(r.state.work.tasks.filter(x=>x.status==='reviewed').length,0);
+ assert.equal(r.state.executions,undefined);
+ const selected=plan.rows.filter(x=>x.lane==='assigned'),deferred=plan.rows.filter(x=>x.lane==='deferred');
+ assert.ok(selected.every(x=>deferred.every(y=>x.priority<=y.priority)));
+ const next=await runDailyWork({...s,now:NOW,strategy:'portfolio',limit:1,workspace:'Demo Practice B'});
+ assert.ok(next.report.rows.every(x=>x.workspace==='Demo Practice B'));
+ assert.ok(next.report.operationsPlan.rows.every(x=>x.workspace==='Demo Practice B'));
+ assert.ok(next.report.counts.investigated<=1);
+});
+test('fair allocation within a tier never jumps a priority tier',async()=>{
+ const {fairOrder}=await import('../src/operations-manager.mjs');
+ const rows=[['a','A','P0'],['b','A','P0'],['c','B','P0'],['d','B','P1'],['e','A','P1']].map(([taskId,workspace,priority])=>({taskId,workspace,priority}));
+ assert.deepEqual(fairOrder(rows).map(r=>r.taskId),['a','c','b','d','e']);
+});
+test('operations reports stay scoped and unverified evidence fails closed',async t=>{
+ const {buildOperationsPlan,scopeOperations}=await import('../src/operations-manager.mjs');
+ const {dailyReport}=await import('../src/operations-report.mjs');
+ const s=await setup(t),r=await runDailyWork({...s,now:NOW,strategy:'portfolio',limit:1});
+ const scoped=dailyReport(r.state,NOW.slice(0,10),NOW,'Demo Practice B');
+ assert.ok(scoped.currentOperations.rows.every(x=>x.workspace==='Demo Practice B'));
+ assert.ok(scoped.workloadHandoffs[0].operationsPlan.rows.every(x=>x.workspace==='Demo Practice B'));
+ assert.equal(scopeOperations(r.report.operationsPlan,'Demo Practice B').totals.open,scoped.currentOperations.totals.open);
+ assert.equal(buildOperationsPlan(r.state,NOW.slice(0,10),{sourceStale:true}).status,'unavailable');
+ const changed=structuredClone(r.state);changed.work.tasks.pop();
+ assert.equal(buildOperationsPlan(changed,NOW.slice(0,10)).status,'unavailable');
+});
+test('managed schedule respects stored capacity and strategy',async t=>{
+ const s=await setup(t);
+ const state=configureSchedule(await s.store.read(),60000,NOW);
+ state.schedule={...state.schedule,mode:'workload',workspace:'',strategy:'portfolio',limit:1};
+ await s.store.write(state);
+ const later='2027-01-01T08:02:00Z';
+ assert.equal((await runDailyWork({...s,now:later,force:false})).kind,'not_due');
+ const r=await runDailyWork({...s,now:later,force:false,strategy:'portfolio',limit:1});
+ assert.equal(r.kind,'workload_completed');assert.equal(r.report.counts.investigated,1);
+});
