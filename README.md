@@ -1,8 +1,14 @@
 # RCM Intelligence Agent
 
-**Version 1.3.0 — bounded advisory investigation agent**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 1.4.0 — daily workload manager**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Daily workload manager (v1.4)
+
+Select a fictional practice (or all) and click **Run workload**. It refreshes the complete synthetic source, ranks open tasks, investigates eligible items using the offline rehearsal transport, remembers verified advisory traces for the same source revision and investigation token, and saves a priority-ordered handoff. The maximum is 12 new investigations per shift; cached investigations and waiting items do not use that allowance. Uncertain receipts and missing dependencies go to supervisor review, and failed source validation stops subsequent investigations. No claim changes, paid model calls, or approval decisions occur.
+
+Use **Enable workload schedule** and the Daily interval for automatic local shifts (first run is due immediately). The selected practice is captured when scheduling. Pause stops future scheduled runs; no always-on cloud worker is provided. Use the local server scheduler, not a simultaneous CLI watcher. The last 30 workload reports are saved locally; interrupted runs retain the last handoff checkpoint and require another run. All source data is fictional, and the workspace filter is not a production tenant boundary. The optional explicit paid-model task investigation remains separate.
 
 ## Advisory investigation (v1.3)
 

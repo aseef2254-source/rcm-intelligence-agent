@@ -1,3 +1,4 @@
+import {runDailyWork,validWorkspace} from './daily-workload.mjs';
 import {investigatePersisted,rehearsalTransport} from './reasoning-agent.mjs';
 import {advanceScenario,revisionFor} from './scenario.mjs';
 import {labResults} from './workflow-cases.mjs';
@@ -49,6 +50,9 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   }else if(scenario&&['/runtime/api/review','/runtime/api/execute','/runtime/api/followup','/runtime/api/investigate'].includes(path)&&(await store.read()).lastSourceRevision!==scenario.revision){throw error(409,'Scan the current scenario stage before reviewing or executing');
   }else if(path==='/runtime/api/scan'){
    fields(data,[]);const result=await tick({store,adapter:adapterFor(origin),now:now(),force:true,guard});kind=result.kind;
+  }else if(path==='/runtime/api/workload'){
+   fields(data,['workspace','limit']);if(!validWorkspace(data.workspace??'')||data.limit!==undefined&&(!Number.isSafeInteger(data.limit)||data.limit<1||data.limit>12))throw error(400,'Invalid simulated workload scope or limit');
+   const result=await runDailyWork({store,adapter:adapterFor(origin),now:now(),workspace:data.workspace??'',limit:data.limit??12,guard});kind=result.kind;
   }else if(path==='/runtime/api/investigate'){
    fields(data,['id','investigationToken']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.investigationToken))throw error(400,'Task and current investigation token required');
@@ -73,10 +77,11 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    try{await reschedulePersisted(store,data.id,data.due,data.note,data.token,now(),reviewGuard);}catch(e){if(/Invalid follow-up/.test(e.message))throw error(400,e.message);throw e;}
    kind='followup_rescheduled';
   }else if(path==='/runtime/api/schedule'){
-   fields(data,['minutes']);
+   fields(data,['minutes','mode','workspace']);
+   if(!['scan','workload'].includes(data.mode??'scan')||!validWorkspace(data.workspace??'')||(data.mode!=='workload'&&data.workspace!==undefined))throw error(400,'Invalid schedule mode or scope');
    if(!Number.isSafeInteger(data.minutes)||data.minutes<1||data.minutes>10080)throw error(400,'Choose an interval from 1 to 10080 minutes');
    if(!schedulerEnabled)throw error(409,'Local server scheduler is not running');
-   await store.exclusive(async()=>store.write(configureSchedule(await store.read(),data.minutes*60000,now())));kind='schedule_enabled';
+   await store.exclusive(async()=>{const scheduled=configureSchedule(await store.read(),data.minutes*60000,now());if(data.mode==='workload')scheduled.schedule={...scheduled.schedule,mode:'workload',workspace:data.workspace??''};await store.write(scheduled);});kind='schedule_enabled';
   }else if(path==='/runtime/api/pause'){
    fields(data,[]);await store.exclusive(async()=>{const state=await store.read();await store.write({...state,schedule:{intervalMs:null,nextRunAt:null}});});kind='schedule_paused';
   }else if(path==='/runtime/api/retry'){

@@ -76,9 +76,10 @@ export async function investigateSyntheticTask({task,stage,today,adapter,transpo
 }
 // Store only completed, validated advisory trace. Store lock prevents another
 // runtime operation using the browser while this investigation is in progress.
-export async function investigatePersisted({store,adapter,id,token,now,transport=rehearsalTransport,mode='rehearsal',guard}){
+export async function investigatePersisted(options){return options.store.exclusive(()=>investigateLocked(options));}
+// Internal composition primitive: caller must hold the runtime lock.
+export async function investigateLocked({store,adapter,id,token,now,transport=rehearsalTransport,mode='rehearsal',guard}){
  if(!['rehearsal','model'].includes(mode)||typeof transport!=='function'||mode==='model'&&transport===rehearsalTransport)throw Error('Model mode requires explicit model transport');
- return store.exclusive(async()=>{
   await guard?.();const state=await store.read();
   const task=state.work.tasks.find(t=>t.id===id),stage=stageFrom(state.lastSourceRevision);
   if(state.active||!validStage(stage)||!Number.isSafeInteger(token)||investigationToken(task,state.work.audit)!==token)throw Error('Stale investigation token or active scan; refresh and scan first');
@@ -91,5 +92,4 @@ export async function investigatePersisted({store,adapter,id,token,now,transport
   await guard?.();
   const audit=state.work.audit,event={id:audit.length+1,event:'advisory_investigation',taskId:id,workspace:task.workspace,actor:mode==='model'?'model-advisory':'offline-rehearsal',note:'Read-only investigation completed; recommendation requires supervisor review.',at:now,advisory:{...result,token}};
   const next={...state,work:{...state.work,audit:[...audit,event]}};await store.write(next);return {kind:'advisory_investigation',state:next};
- });
 }

@@ -37,12 +37,14 @@ const appendRun=(runs,run)=>[...runs,run].slice(-100);
  * Run one resumable synthetic cycle. The store's single-writer lock is held
  * while reading and checkpointing. No EHR writes, model calls, or PHI.
  */
-export async function tick({store,adapter,now=clock(),force=false,maxReads=Infinity,maxAttempts=3,retryDelayMs=60_000,guard}){
+export async function tick(options){return options.store.exclusive(()=>tickLocked(options));}
+// Internal composition primitive: caller must hold the runtime lock.
+export async function tickLocked({store,adapter,now=clock(),force=false,maxReads=Infinity,maxAttempts=3,retryDelayMs=60_000,guard,workload=false}){
  now=iso(now);
  if(!(maxReads===Infinity||Number.isSafeInteger(maxReads)&&maxReads>=1)||!Number.isSafeInteger(maxAttempts)||maxAttempts<1||maxAttempts>10||!Number.isSafeInteger(retryDelayMs)||retryDelayMs<0)throw Error('Invalid retry or checkpoint limits');
- return store.exclusive(async()=>{
   await guard?.();
   let state=await store.read();
+  if(!force&&state.schedule.mode==='workload'&&!workload)return outcome(state,'not_due');
   if(state.active?.status==='failed')return outcome(state,'failed',{message:'Retry limit reached; use retry-failed to authorize another attempt'});
   if(state.active?.retryAt&&state.active.retryAt>now&&!force)return outcome(state,'waiting_retry');
   if(!state.active){
@@ -78,7 +80,7 @@ export async function tick({store,adapter,now=clock(),force=false,maxReads=Infin
    const work=reconcileWork(state.work,run.records,now.slice(0,10),now);
    const finished={id:run.id,status:'completed',startedAt:run.startedAt,finishedAt:now,readCount:run.records.length,attempts:run.attempts,taskCount:work.tasks.length};
    state={...state,work,active:null,lastCompletedAt:now,lastSourceRevision:revision,runs:appendRun(state.runs,finished),
-    schedule:{...state.schedule,nextRunAt:state.schedule.intervalMs?plus(now,state.schedule.intervalMs):null}};
+    schedule:{...state.schedule,nextRunAt:state.schedule.mode==='workload'&&!workload?state.schedule.nextRunAt:state.schedule.intervalMs?plus(now,state.schedule.intervalMs):null}};
    await store.write(state);
    return outcome(state,'completed',{run:finished,queue:rank(work.tasks,now.slice(0,10))});
   }catch(e){
@@ -89,7 +91,6 @@ export async function tick({store,adapter,now=clock(),force=false,maxReads=Infin
    await checkpoint();
    return outcome(state,failed?'failed':'retry_wait',{runId:run.id,read:run.records.length,message:run.failure});
   }
- });
 }
 export async function retryFailed(store,now=clock()){
  return store.exclusive(async()=>{

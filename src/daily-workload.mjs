@@ -1,0 +1,62 @@
+import {randomUUID} from 'node:crypto';
+import {tickLocked} from './runtime.mjs';
+import {investigateLocked,investigationToken} from './reasoning-agent.mjs';
+import {reminder} from './followup.mjs';
+
+export const validWorkspace=workspace=>['','Demo Practice A','Demo Practice B'].includes(workspace);
+const history=(state,report)=>[...(state.workloadRuns||[]),report].slice(-30);
+const cached=(state,id,token)=>state.work.audit.findLast(e=>e.event==='advisory_investigation'&&e.taskId===id&&e.advisory?.token===token&&e.advisory.revision===state.lastSourceRevision&&e.advisory.mode==='rehearsal');
+const base=t=>({taskId:t.id,workspace:t.workspace,priority:t.priority,title:t.title});
+const counts=rows=>Object.fromEntries(['investigated','reused','waiting_for_evidence','receipt_review','not_eligible','deferred_limit','failed','not_processed'].map(k=>[k,rows.filter(r=>r.outcome===k).length]));
+
+/** One bounded, read-only shift. No paid model transport or external action. */
+export async function runDailyWork({store,adapter,now=new Date().toISOString(),force=true,workspace='',limit=12,guard}){
+ if(!validWorkspace(workspace)||!Number.isSafeInteger(limit)||limit<1||limit>12||!Number.isFinite(Date.parse(now)))throw Error('Invalid workload scope, clock or limit');
+ now=new Date(now).toISOString();
+ return store.exclusive(async()=>{
+  await guard?.();
+  let state=await store.read();
+  if(!force&&(state.schedule.mode!=='workload'||state.schedule.workspace!==workspace||!state.schedule.intervalMs))return {kind:'not_due',state};
+  // An interrupted shift is not a completed report; retain its last checkpoint.
+  if(state.activeWorkload){
+   const old={...state.activeWorkload,status:'interrupted',finishedAt:now};
+   state={...state,activeWorkload:null,workloadRuns:history(state,old)};await store.write(state);
+  }
+  const scan=await tickLocked({store,adapter,now,force,guard,workload:true});
+  if(scan.kind!=='completed')return scan;
+  state=scan.state;
+  let report={id:randomUUID(),scope:workspace||'All demo practices',revision:state.lastSourceRevision,startedAt:now,status:'running',scanId:scan.run.id,limit,mode:'rehearsal',rows:[],counts:counts([])};
+  const persist=async()=>{state={...state,activeWorkload:report};await store.write(state);};
+  await persist();
+  const queue=scan.queue.filter(t=>!workspace||t.workspace===workspace);
+  let used=0,stopped=false;
+  for(const task of queue){
+   let row=base(task);
+   if(stopped)row={...row,outcome:'not_processed',next:'Refresh source and restart workload.'};
+   else try{
+    await guard?.();
+    if(await adapter.readRevision()!==report.revision)throw Error('Source revision changed');
+    const token=investigationToken(task,state.work.audit),existing=cached(state,task.id,token);
+    const followup=reminder(task,now.slice(0,10));
+    if((state.executions||[]).some(j=>j.taskId===task.id&&j.status!=='verified'))row={...row,outcome:'receipt_review',next:'Supervisor: verify pending receipt before further work.'};
+    else if(task.status==='awaiting_followup')row={...row,outcome:'waiting_for_evidence',next:'Check for new evidence before reopening.',followup};
+    else if(!Number.isSafeInteger(token))row={...row,outcome:'not_eligible',next:'Supervisor: inspect current task state.'};
+    else if(!existing&&used>=limit)row={...row,outcome:'deferred_limit',next:'Retained for next workload run.'};
+    else{
+     const result=await investigateLocked({store,adapter,id:task.id,token,now,guard});
+     state=result.state;
+     const evidence=cached(state,task.id,token)?.advisory;
+     if(!evidence)throw Error('Missing advisory result');
+     const reused=result.kind==='advisory_cached';if(!reused)used++;
+     row={...row,outcome:reused?'reused':'investigated',decision:evidence.decision,action:evidence.action,next:evidence.decision==='escalate'?'Supervisor: resolve missing dependency or evidence.':'Supervisor: review recommendation and evidence.',followup};
+    }
+   }catch{stopped=true;row={...row,outcome:'failed',next:'Source or investigation could not be verified; refresh before continuing.'};}
+   report={...report,rows:[...report.rows,row],counts:counts([...report.rows,row])};
+   await persist();
+  }
+  try{await guard?.();if(await adapter.readRevision()!==report.revision)throw Error('Source revision changed');}catch{stopped=true;}
+  report={...report,status:stopped?'partial':'completed',finishedAt:now};
+  state={...state,activeWorkload:null,workloadRuns:history(state,report)};await store.write(state);
+  return {kind:stopped?'workload_partial':'workload_completed',state,report};
+ });
+}

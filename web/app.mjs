@@ -8,13 +8,13 @@ let report=null,reportGeneration=0,reportScenarioDate=null;
 function notify(message){$('notice').textContent=message;setTimeout(()=>{if($('notice').textContent===message)$('notice').textContent=''},3500)}
 function button(label,cls,fn){const b=el('button',label,cls);b.addEventListener('click',fn);return b}
 async function request(path,payload){const r=await fetch('/runtime/api/'+path,payload===undefined?{method:'GET',cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Runtime request failed');return data}
-function setButtons(){const s=snapshot?.scenario;$('scenario-advance').disabled=mutating||!s||s.stale||!s.canAdvance||!!snapshot.active;for(const id of ['scan','schedule','pause','retry','refresh'])$(id).disabled=mutating||!snapshot||(id==='schedule'&&!snapshot.schedulerEnabled)||(id==='pause'&&!snapshot.schedule.intervalMs);}
+function setButtons(){const s=snapshot?.scenario;$('scenario-advance').disabled=mutating||!s||s.stale||!s.canAdvance||!!snapshot.active;for(const id of ['scan','schedule','workload-schedule','workload','pause','retry','refresh'])$(id).disabled=mutating||!snapshot||(['schedule','workload-schedule'].includes(id)&&!snapshot.schedulerEnabled)||(id==='pause'&&!snapshot.schedule.intervalMs);}
 async function mutate(path,payload){
- if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',advisory_investigation:'Read-only investigation completed; supervisor review required.',advisory_cached:'Existing verified advisory trace retained; no additional model call.',scenario_advanced:'New fictional workday loaded. Scan to refresh the queue.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',execution_verified:'Simulator marker verified.',execution_uncertain:'Result uncertain. Inspect the execution receipt.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
+ if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',workload_completed:'Workload handoff ready; no external action.',workload_partial:'Workload stopped safely; inspect partial handoff.',advisory_investigation:'Read-only investigation completed; supervisor review required.',advisory_cached:'Existing verified advisory trace retained; no additional model call.',scenario_advanced:'New fictional workday loaded. Scan to refresh the queue.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',execution_verified:'Simulator marker verified.',execution_uncertain:'Result uncertain. Inspect the execution receipt.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
  catch(e){notify(e.message);}finally{mutating=false;setButtons()}
 }
 async function refresh(silent=false){
- if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt])!==JSON.stringify([snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt]);snapshot=data;if(changed)render();else setButtons();}}
+ if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt,data.workloadRuns,data.activeWorkload])!==JSON.stringify([snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt,snapshot?.workloadRuns,snapshot?.activeWorkload]);snapshot=data;if(changed)render();else setButtons();}}
  catch(e){if(!silent||!snapshot)notify(e.message);}finally{fetching=false}
 }
 function render(){
@@ -23,12 +23,13 @@ function render(){
  const scenario=snapshot.scenario;$('scenario-panel').hidden=!scenario;
  if(scenario){const detail=$('scenario-detail');detail.replaceChildren(el('h3',scenario.date+' · '+scenario.title),el('p','Stage '+(scenario.stage+1)+' of '+scenario.total+' · fictional clock (UTC)','meta'));const events=el('ul');for(const e of scenario.events)events.append(el('li',e));detail.append(events,el('div',scenario.stale?'Previous worklist is stale. Scan this stage before reviewing tasks.':'Current stage scanned. Review tasks or advance to the next workday.','callout'));if(reportScenarioDate!==scenario.date){reportScenarioDate=scenario.date;$('report-date').value=scenario.date;loadReport();}}
  const scope=$('workspace').value;
+ renderWorkload(scope);
  const queue=snapshot.queue.filter(t=>!scope||t.workspace===scope);
  if(!queue.some(t=>t.id===selected))selected=queue[0]?.id||null;
  $('open').textContent=queue.length;$('critical').textContent=queue.filter(t=>t.priority==='P0').length;$('pending').textContent=queue.filter(t=>t.status==='proposed').length;$('exposure').textContent=money(queue.reduce((s,t)=>s+t.exposure,0));$('count').textContent=queue.length+' open';
  const a=snapshot.active,label=a?a.status.replaceAll('_',' '):snapshot.schedule.intervalMs?'Scheduled':'Ready';
  $('run-status').textContent=label;$('run-status').className='priority '+(a?.status==='failed'?'P0':a?'P1':'P3');
- $('last-run').textContent=stamp(snapshot.lastCompletedAt);$('next-run').textContent=snapshot.schedule.nextRunAt?stamp(snapshot.schedule.nextRunAt):'Not scheduled';
+ $('last-run').textContent=stamp(snapshot.lastCompletedAt);$('next-run').textContent=snapshot.schedule.nextRunAt?stamp(snapshot.schedule.nextRunAt)+(snapshot.schedule.mode==='workload'?' · workload · '+(snapshot.schedule.workspace||'all practices'):' · scan'):'Not scheduled';
  $('retry').hidden=a?.status!=='failed';$('run-progress').textContent=a?('Checkpoint: '+a.read+' of '+a.total+' records · retries '+a.attempts+(a.retryAt?' · next retry '+stamp(a.retryAt):'')):(snapshot.schedulerEnabled?'Local scheduler available. Work is saved on this computer.':'Use the local server runner to enable scheduling.');
  setButtons();
  const alerts=snapshot.alerts.filter(a=>!scope||!a.workspace||a.workspace===scope);$('alert-count').textContent=alerts.length+' active';$('alerts').replaceChildren();
@@ -103,6 +104,22 @@ function render(){
 }
 $('scenario-advance').addEventListener('click',()=>{if(snapshot?.scenario)mutate('scenario-advance',{stage:snapshot.scenario.stage});});
 $('workspace').addEventListener('change',()=>{selected=null;render();loadReport()});
+function renderWorkload(scope){
+ const box=$('workload-summary');
+ const runs=snapshot.workloadRuns||[];
+ const report=snapshot.activeWorkload||runs.at(-1);
+ box.replaceChildren(el('p','Offline rehearsal only. No paid AI calls or external actions. Supervisor review required.','meta'));
+ if(!report){box.append(el('p','Run workload to scan and investigate the selected practice in priority order.','empty'));return;}
+ box.append(el('strong',report.scope+' · '+report.status+' · '+stamp(report.startedAt)));
+ if(snapshot.scenario?.revision&&snapshot.scenario.revision!==report.revision)box.append(el('p','Previous workday handoff — run workload for current source evidence.','callout'));
+ if(scope&&report.scope!==scope&&report.scope!=='All demo practices'){box.append(el('p','Latest workload is for a different practice; run the selected practice to see its handoff.','meta'));return;}
+ const rows=report.rows.filter(r=>!scope||r.workspace===scope);
+ const n=key=>rows.filter(r=>r.outcome===key).length;
+ box.append(el('p',n('investigated')+' new investigations · '+n('reused')+' reused · '+rows.filter(r=>r.decision==='escalate').length+' escalations · '+n('waiting_for_evidence')+' waiting · '+n('deferred_limit')+' deferred','meta'));
+ for(const r of rows){const line=el('div',null,'alert-row');const detail=el('div');detail.append(el('strong',r.title),el('div',r.workspace+' · '+r.outcome.replaceAll('_',' ')+(r.decision?' · '+r.decision:'')+(r.action&&r.action!=='none'?' · '+r.action.replaceAll('_',' '):'')+' · '+r.next+(r.followup?' · Reminder '+r.followup.due:'') ,'meta'));line.append(el('span',r.priority,'priority '+r.priority),detail);box.append(line);}
+}
+$('workload').addEventListener('click',()=>mutate('workload',{workspace:$('workspace').value}));
+$('workload-schedule').addEventListener('click',()=>mutate('schedule',{minutes:Number($('interval').value),mode:'workload',workspace:$('workspace').value}));
 $('scan').addEventListener('click',()=>mutate('scan',{}));$('refresh').addEventListener('click',()=>refresh());
 $('schedule').addEventListener('click',()=>mutate('schedule',{minutes:Number($('interval').value)}));$('pause').addEventListener('click',()=>mutate('pause',{}));$('retry').addEventListener('click',()=>mutate('retry',{}));
 $('export').addEventListener('click',()=>{if(!snapshot)return;const data=snapshot.audit.filter(a=>!$('workspace').value||a.workspace===$('workspace').value);const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='synthetic-rcm-recent-audit.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)});
@@ -110,7 +127,7 @@ async function loadReport(){
  const seq=++reportGeneration;report=null;$('report-export').disabled=true;$('report-content').textContent='Generating report…';const date=$('report-date').value;const workspace=$('workspace').value;
  try{const result=await request('report?'+new URLSearchParams({date,workspace}).toString());if(seq!==reportGeneration)return;report=result;
  const content=$('report-content');content.className='report-content';content.replaceChildren();
- const rows=[['New tasks',report.activity.sourceDiscovered],['Proposals',report.activity.proposalsCreated],['Approved reviews',report.activity.approvedReviews],['Returned reviews',report.activity.returnedReviews],['Follow-ups due / overdue',report.currentBacklog.followupsDue],['Current backlog',report.currentBacklog.open],['Current illustrative exposure',money(report.currentBacklog.illustrativeExposure)]];
+ const rows=[['New tasks',report.activity.sourceDiscovered],['Proposals',report.activity.proposalsCreated],['Advisory investigations',report.activity.advisoryInvestigations],['Approved reviews',report.activity.approvedReviews],['Returned reviews',report.activity.returnedReviews],['Follow-ups due / overdue',report.currentBacklog.followupsDue],['Current backlog',report.currentBacklog.open],['Current illustrative exposure',money(report.currentBacklog.illustrativeExposure)]];
  const metrics=el('div',null,'report-grid');for(const [label,value] of rows){const cell=el('div');cell.append(el('small',label),el('strong',String(value)));metrics.append(cell);}content.append(metrics,el('p',report.qualification,'meta'));$('report-export').disabled=false;
  }catch(e){if(seq===reportGeneration){report=null;$('report-export').disabled=true;$('report-content').textContent='Report unavailable.';notify(e.message)}}
 }

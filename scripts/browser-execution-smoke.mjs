@@ -56,5 +56,14 @@ try{
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
  assert.equal((await portalStore.read()).portalReceipts.length,1);
  assert.equal(traffic.filter(r=>r.method==='POST').length,1);
- console.log('Real Chromium browser-only source navigation, native approved form submission, separate receipt re-open, unchanged claim and next-stage scan passed.');
+ await consolePage.getByRole('button',{name:'Run workload',exact:true}).click();
+ await consolePage.waitForFunction(()=>document.querySelector('#workload-summary').textContent.includes('new investigations')&&document.querySelector('#workload-summary').textContent.includes('completed'),{},{timeout:120000});
+ const shift=(await store.read()).workloadRuns.at(-1);
+ assert.equal(shift.status,'completed');assert.ok(shift.counts.investigated>0);
+ assert.equal(traffic.filter(r=>r.method==='POST').length,1);
+ await consolePage.getByRole('button',{name:'Run workload',exact:true}).click();
+ await consolePage.waitForFunction(()=>document.querySelector('#workload-summary').textContent.includes('0 new investigations'),{},{timeout:120000});
+ assert.ok((await store.read()).workloadRuns.at(-1).counts.reused>0);
+ assert.equal(traffic.filter(r=>r.method==='POST').length,1);
+ console.log('Real Chromium browser-only source navigation, native approved form submission, separate receipt re-open, unchanged claim, next-stage scan and repeat-safe workload handoff passed.');
 }finally{await consolePage?.close();await context?.close();await browser?.close();if(server.listening)await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});}

@@ -7,6 +7,7 @@ import {RuntimeStore} from './runtime-store.mjs';
 import {HttpPortalAdapter} from './portal-adapter.mjs';
 import {serveRuntime} from './runtime-api.mjs';
 import {stageInfo} from './scenario.mjs';
+import {runDailyWork} from './daily-workload.mjs';
 import {tick} from './runtime.mjs';
 const routes = { '/': ['../web/index.html','text/html'], '/app.mjs':['../web/app.mjs','text/javascript'], '/style.css':['../web/style.css','text/css'], '/src/engine.mjs':['./engine.mjs','text/javascript'], '/src/fixtures.mjs':['./fixtures.mjs','text/javascript'], '/src/discovery.mjs':['./discovery.mjs','text/javascript'] };
 const port=Number(process.env.PORT||4173);
@@ -39,7 +40,10 @@ export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE|
    try{
     const state=await store.read();
     // Server timer acts only if the operator enabled a schedule.
-    if(state.schedule.intervalMs&&state.active?.status!=='failed')await tick({store,adapter:adapterFor(origin),now:now()});
+    if(state.schedule.intervalMs&&state.active?.status!=='failed'){
+     if(state.schedule.mode==='workload')await runDailyWork({store,adapter:adapterFor(origin),now:now(),force:false,workspace:state.schedule.workspace});
+     else await tick({store,adapter:adapterFor(origin),now:now()});
+    }
    }catch(e){if(!/locked/.test(e.message))console.error('Synthetic scheduler could not advance; inspect local state.');}
    finally{busy=false;}
   },2000);timer.unref();
