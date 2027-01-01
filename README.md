@@ -11,7 +11,7 @@ npm test
 npm run serve
 ```
 
-Open http://127.0.0.1:4173 for the agent console. Select **Discover & scan** to read an independent, fictional billing worklist, group related rejections and inspect evidence. Open the original synthetic portal at http://127.0.0.1:4173/portal. Review proposals with a rationale, filter by fictional practice, and export the activity log. Data is fictional. Browser storage persists demo state only.
+Open http://127.0.0.1:4173 for the agent console. Select **Discover & scan** to read an independent, fictional billing worklist, group related rejections and inspect evidence. Open the original synthetic portal at http://127.0.0.1:4173/portal. Review proposals with a rationale, filter by fictional practice, and export the recent activity log. Data is fictional. The management console uses the local durable runtime, not browser storage.
 
 While the server is running, use `npm run portal:scan` for a dependency-free CLI scan through the read-only simulated API. `npm run demo` runs the original rule-engine fixtures.
 
@@ -54,12 +54,11 @@ npm run agent:schedule -- 15
 npm run agent:watch
 ```
 
-The scheduler operates only while the local watcher and simulator are running.
-Stop the watcher with Ctrl+C. No recurring cloud task has been created.
+The scheduler operates only while the simulator server or CLI watcher is running.
+Stop the watcher or server with Ctrl+C. No recurring cloud task has been created.
 For a local manual run use `npm run agent:run`. The state file defaults to
 `.runtime/state.json`, ignored by Git; set `RCM_RUNTIME_FILE` to a separate
-local file for another test. The original browser console still maintains its
-own demo-only browser storage; the durable runtime is a separate local CLI.
+local file for another test. As of v0.4, the browser console and CLI share this local runtime file. Use one local scheduler at a time.
 
 A failed source read checkpoints progress and retries after a delay. A stopped
 worker resumes from existing records; if its process was killed abruptly,
@@ -75,3 +74,38 @@ snapshot.
 Local JSON storage, single-machine PID locks and the CLI review actor are
 prototype mechanisms, not production access control, tamper-proof auditing,
 or disaster recovery. Keep all data fictional.
+
+## Version 0.4.0 — unified operations console
+
+The browser dashboard and CLI now share the same local persistent state.
+Start `npm run serve` and open **http://127.0.0.1:4173**. No API key or dependency
+is needed for the basic demo.
+
+- **Discover & scan**: reads the local simulator, commits evidence-linked work,
+  and preserves previous completed work if the source becomes unavailable.
+- **Agent status**: shows last completion, next scan, retry count and record
+  checkpoint. Enable a local interval or pause future scans from the console.
+- **Escalations**: urgent source deadlines, blocked dependencies, returned
+  work, overdue schedules and exhausted retries; inspect the linked task.
+- **Review**: make a simulated review decision with a rationale. The server
+  rejects stale proposal tokens, so a refreshed task cannot silently inherit
+  an outdated review. No external action is executed.
+- The console updates its status periodically and retains drafts during polling.
+
+The local scheduler is explicitly enabled from the interface; it runs only while
+the local server is active. Pausing disables future scheduled scans; it does not
+cancel an in-progress read. No hosted or cloud process is running. Use one
+scheduler/watch process per state file.
+
+Optional browser integration test: install Playwright and Chromium as described
+above, then run `npm run test:browser`. The test uses the real synthetic browser
+adapter, scans through the UI, reviews a recommendation, reloads and checks
+persisted state, verifies workspace filtering and mobile overflow. The GitHub
+Actions workflow defines a browser test job; local execution was blocked by
+the missing Chromium executable, so browser execution is not yet verified.
+
+The browser API accepts localhost requests only, limits JSON request size,
+checks exact allowed fields and requires same-origin POSTs. These controls are
+not authentication or production authorization. All data and notes must remain
+fictional. The audit export includes the latest 200 events; full local history
+remains in the ignored runtime file.

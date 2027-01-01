@@ -1,0 +1,51 @@
+import {configureSchedule,tick,retryFailed,reviewPersisted} from './runtime.mjs';
+import {summarize} from './monitor.mjs';
+const MAX_BODY=4096;
+const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body));};
+const error=(status,message)=>Object.assign(Error(message),{status});
+async function body(req){
+ if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))throw error(415,'Expected JSON');
+ let n=0,chunks=[];
+ for await(const chunk of req){n+=chunk.length;if(n>MAX_BODY)throw error(413,'Request too large');chunks.push(chunk);}
+ try{const obj=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error();return obj;}catch{throw error(400,'Invalid JSON');}
+}
+function fields(obj,keys){if(Object.keys(obj).some(k=>!keys.includes(k)))throw error(400,'Unexpected field');}
+function localOrigin(req){
+ const port=req.socket.localPort;
+ const origin='http://127.0.0.1:'+port;
+ if(req.headers.host!=='127.0.0.1:'+port)throw error(403,'Only the local simulator origin is supported');
+ return origin;
+}
+export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false}){
+ if(!path.startsWith('/runtime/api/'))return false;
+ try{
+  const origin=localOrigin(req),status=async()=>({...summarize(await store.read(),now()),schedulerEnabled});
+  if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
+  if(req.method!=='POST')throw error(405,'Unsupported method');
+  // Loopback is not authentication; reject cross-origin writes and non-JSON forms.
+  if(req.headers.origin!==origin)throw error(403,'Same-origin request required');
+  const data=await body(req);let kind;
+  if(path==='/runtime/api/scan'){
+   fields(data,[]);const result=await tick({store,adapter:adapterFor(origin),now:now(),force:true});kind=result.kind;
+  }else if(path==='/runtime/api/review'){
+   fields(data,['id','decision','note','reviewToken']);
+   if(typeof data.id!=='string'||!['approve','return'].includes(data.decision)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500||!Number.isSafeInteger(data.reviewToken))throw error(400,'Task, review token, decision and synthetic rationale required');
+   await reviewPersisted(store,data.id,'Demo supervisor',data.decision,data.note,now(),data.reviewToken);kind='review_recorded';
+  }else if(path==='/runtime/api/schedule'){
+   fields(data,['minutes']);
+   if(!Number.isSafeInteger(data.minutes)||data.minutes<1||data.minutes>10080)throw error(400,'Choose an interval from 1 to 10080 minutes');
+   if(!schedulerEnabled)throw error(409,'Local server scheduler is not running');
+   await store.exclusive(async()=>store.write(configureSchedule(await store.read(),data.minutes*60000,now())));kind='schedule_enabled';
+  }else if(path==='/runtime/api/pause'){
+   fields(data,[]);await store.exclusive(async()=>{const state=await store.read();await store.write({...state,schedule:{intervalMs:null,nextRunAt:null}});});kind='schedule_paused';
+  }else if(path==='/runtime/api/retry'){
+   fields(data,[]);await retryFailed(store,now());kind='retry_reset';
+  }else throw error(404,'Unknown runtime action');
+  json(res,200,{kind,...await status()});
+ }catch(e){
+  const message=e.message||'Request failed';
+  const safe=e.status?message:/locked|proposal|retry|stale/i.test(message)?message:'Runtime action failed; retained saved state';
+  json(res,e.status||(/locked|proposal|retry|stale/i.test(message)?409:500),{error:safe});
+ }
+ return true;
+}

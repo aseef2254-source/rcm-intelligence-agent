@@ -22,8 +22,7 @@ Unchanged reviewed or returned tasks are not re-proposed. A changed source
 record reopens its previous task, and disappeared records are retired only
 after a complete scan. Tests include interruption, real abrupt subprocess
 termination, stale-lock recovery, overlapping workers, retry limits and
-review persistence. The original browser console is not connected to this
-runtime. No actual external scheduler or production database is deployed.
+review persistence. This was initially exposed by CLI; v0.4 connects the browser console to this runtime. No external scheduler or production database is deployed.
 
 Production still requires a transactional database, authenticated review
 actors, multi-tenant authorization, robust distributed locking and job leases,
@@ -31,3 +30,19 @@ immutable audit storage, monitoring, source revision controls and verified
 compliance. Local scheduler polls every two seconds while the watcher runs;
 missed periods are not replayed in bulk. This is intentional to avoid
 duplicated work after a restart.
+
+## v0.4 operations interface
+
+The browser console uses a narrow local HTTP runtime API sharing the same
+atomic checkpoint file as the CLI. Status is a derived read model including
+priority queue, counts, alerts, last completion, next due time and active
+checkpoint details. Mutations are limited to synthetic scan, review,
+configure/pause schedule and reset exhausted retry; no real-world execution.
+A review carries the current proposal audit event ID, checked under the same
+writer lock to reject stale decisions. The local server runs the configured
+schedule every two seconds; persisted schedule config is disabled by default.
+Monitoring is deterministic and read-only, with explicit uncertainty and
+synthetic source evidence. Local HTTP integration tests cover restarts,
+same-origin enforcement, stale reviews and timer execution. A real browser
+test is included, but the current execution environment has no installed
+Chromium binary and its result is not verified.

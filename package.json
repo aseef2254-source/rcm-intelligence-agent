@@ -1,6 +1,6 @@
 {
   "name": "rcm-intelligence-agent",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Synthetic, auditable healthcare revenue cycle workflow agent prototype",
@@ -18,7 +18,8 @@
     "agent:watch": "node src/runtime-cli.mjs watch",
     "agent:review": "node src/runtime-cli.mjs review",
     "agent:recover": "node src/runtime-cli.mjs recover-lock",
-    "agent:retry": "node src/runtime-cli.mjs retry-failed"
+    "agent:retry": "node src/runtime-cli.mjs retry-failed",
+    "test:browser": "node scripts/browser-smoke.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -92,8 +92,10 @@ export async function retryFailed(store,now=clock()){
   await store.write(next);return next;
  });
 }
-export async function reviewPersisted(store,id,actor,decision,note,now=clock()){
- return store.exclusive(async()=>{const state=await store.read();let work=review(state.work,id,actor,decision,note,iso(now));
+export async function reviewPersisted(store,id,actor,decision,note,now=clock(),expectedProposalId){
+ return store.exclusive(async()=>{const state=await store.read();
+  if(expectedProposalId!==undefined){const latest=state.work.audit.findLast(e=>e.taskId===id&&e.event==='proposal_created');if(latest?.id!==expectedProposalId)throw Error('Stale proposal: reload before reviewing');}
+  let work=review(state.work,id,actor,decision,note,iso(now));
   if(decision==='return')work={...work,tasks:work.tasks.map(t=>t.id===id?{...t,status:'awaiting_followup'}:t)};
   const next={...state,work};await store.write(next);return next;});
 }

@@ -24,3 +24,15 @@ not a secure multi-tenant store, and CLI review actor names are not authenticate
 identities. Never use real patient information, even in reviewer rationale.
 The local watcher executes only read-only synthetic scans and does not call
 OpenAI, a payer portal or a real EHR.
+
+## v0.4 local management API
+
+The API binds through the loopback-only simulator server, validates the exact
+loopback Host and same-origin POSTs, constrains JSON bodies and rejects
+unexpected fields. Review tokens prevent stale UI approvals. This is defense
+in depth for an isolated local demo, **not** authentication, access control,
+multi-tenant isolation or permission to connect to a live EHR. A paused
+schedule prevents future timed work but may not interrupt a run that already
+holds the local lock. The recent audit export is limited to 200 events; the
+ignored local file retains the full local audit history. No real PHI belongs
+in this application.

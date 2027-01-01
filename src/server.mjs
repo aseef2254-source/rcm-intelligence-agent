@@ -1,14 +1,38 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import {servePortal} from './portal-server.mjs';
+import {RuntimeStore} from './runtime-store.mjs';
+import {HttpPortalAdapter} from './portal-adapter.mjs';
+import {serveRuntime} from './runtime-api.mjs';
+import {tick} from './runtime.mjs';
 const routes = { '/': ['../web/index.html','text/html'], '/app.mjs':['../web/app.mjs','text/javascript'], '/style.css':['../web/style.css','text/css'], '/src/engine.mjs':['./engine.mjs','text/javascript'], '/src/fixtures.mjs':['./fixtures.mjs','text/javascript'], '/src/discovery.mjs':['./discovery.mjs','text/javascript'] };
 const port=Number(process.env.PORT||4173);
-export function makeServer(){return createServer(async (req,res)=>{
+export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),enableScheduler=false,adapterFor=origin=>new HttpPortalAdapter(origin),now=()=>new Date().toISOString()}={}){
+ const server=createServer(async (req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
+  if(await serveRuntime(req,res,path,{store,adapterFor,now,schedulerEnabled:enableScheduler}))return;
   if(servePortal(req,res,path))return;
   const entry=routes[path];
   if(req.method!=='GET'||!entry){res.writeHead(404);res.end('Not found');return;}
   try {const bytes=await readFile(new URL(entry[0],import.meta.url));res.writeHead(200,{'Content-Type':entry[1]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'"});res.end(bytes);}
   catch {res.writeHead(500);res.end('Failed to serve demo');}
-});}
-if(process.argv[1] && new URL(import.meta.url).pathname===process.argv[1])makeServer().listen(port,'127.0.0.1',()=>console.log('Synthetic demo: http://127.0.0.1:'+port));
+ });
+ let timer,busy=false;
+ if(enableScheduler)server.on('listening',()=>{
+  const origin='http://127.0.0.1:'+server.address().port;
+  timer=setInterval(async()=>{
+   if(busy)return;busy=true;
+   try{
+    const state=await store.read();
+    // Server timer acts only if the operator enabled a schedule.
+    if(state.schedule.intervalMs&&state.active?.status!=='failed')await tick({store,adapter:adapterFor(origin),now:now()});
+   }catch(e){if(!/locked/.test(e.message))console.error('Synthetic scheduler could not advance; inspect local state.');}
+   finally{busy=false;}
+  },2000);timer.unref();
+ });
+ server.on('close',()=>clearInterval(timer));
+ return server;
+}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1]))makeServer({enableScheduler:true}).listen(port,'127.0.0.1',()=>console.log('Synthetic demo: http://127.0.0.1:'+port));
