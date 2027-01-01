@@ -1,3 +1,5 @@
+import {recordObservation,feedbackContext,validFeedback} from './experience-memory.mjs';
+import {decisionPlan} from './decision-intelligence.mjs';
 import {assertQualityForApproval} from './quality-control.mjs';
 import {randomUUID} from 'node:crypto';
 import {discover,validateRecord} from './discovery.mjs';
@@ -80,7 +82,7 @@ export async function tickLocked({store,adapter,now=clock(),force=false,maxReads
    if(typeof adapter.readRevision==='function'&&await adapter.readRevision()!==revision){run={...run,phase:'list',ids:[],records:[]};await checkpoint();throw Error('Source revision changed during scan');}
    const work=reconcileWork(state.work,run.records,now.slice(0,10),now);
    const finished={id:run.id,status:'completed',startedAt:run.startedAt,finishedAt:now,readCount:run.records.length,attempts:run.attempts,taskCount:work.tasks.length};
-   state={...state,work,active:null,lastCompletedAt:now,lastSourceRevision:revision,runs:appendRun(state.runs,finished),
+   state={...state,work,experienceObservations:recordObservation(state.experienceObservations,run.records,revision,now),active:null,lastCompletedAt:now,lastSourceRevision:revision,runs:appendRun(state.runs,finished),
     schedule:{...state.schedule,nextRunAt:state.schedule.mode==='workload'&&!workload?state.schedule.nextRunAt:state.schedule.intervalMs?plus(now,state.schedule.intervalMs):null}};
    await store.write(state);
    return outcome(state,'completed',{run:finished,queue:rank(work.tasks,now.slice(0,10))});
@@ -103,12 +105,18 @@ export async function retryFailed(store,now=clock()){
   await store.write(next);return next;
  });
 }
-export async function reviewPersisted(store,id,actor,decision,note,now=clock(),expectedProposalId,guard){
+export async function reviewPersisted(store,id,actor,decision,note,now=clock(),expectedProposalId,guard,feedback='not_assessed',expectedPreferred){
  return store.exclusive(async()=>{await guard?.();const state=await store.read();
   if((state.executions||[]).some(j=>j.taskId===id&&j.status!=='verified'))throw Error('Pending execution receipt must be reviewed first');
   if(expectedProposalId!==undefined){const latest=state.work.audit.findLast(e=>e.taskId===id&&e.event==='proposal_created');if(latest?.id!==expectedProposalId)throw Error('Stale proposal: reload before reviewing');}
-  if(decision==='approve')assertQualityForApproval(state,state.work.tasks.find(t=>t.id===id));
-  let work=review(state.work,id,actor,decision,note,iso(now));
+  const task=state.work.tasks.find(t=>t.id===id);
+  if(!validFeedback(feedback,decision))throw Error('Invalid experience feedback for review decision');
+  if(decision==='approve')assertQualityForApproval(state,task);
+  const at=iso(now),plan=task?decisionPlan(state,task,at.slice(0,10)):null;
+  if(feedback!=='not_assessed'&&(!plan||expectedPreferred!==plan.preferred))throw Error('Stale decision preference: reload before providing feedback');
+  const context=task?feedbackContext(state,task,plan,decision,feedback):null;
+  let work=review(state.work,id,actor,decision,note,at);
+  if(context)work={...work,audit:work.audit.map((e,i)=>i===work.audit.length-1?{...e,experience:context}:e)};
   if(decision==='return')work={...work,tasks:work.tasks.map(t=>t.id===id?{...t,status:'awaiting_followup'}:t)};
   const next={...state,work:ensureFollowups(work,iso(now))};await store.write(next);return next;});
 }

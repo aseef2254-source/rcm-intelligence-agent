@@ -1,3 +1,4 @@
+import {experienceForTask} from './experience-memory.mjs';
 // Transparent, advisory-only comparison of bounded investigative choices.
 // This is a fictional risk rubric, not a probability model or payer policy.
 import {discover} from './discovery.mjs';
@@ -32,7 +33,7 @@ const choices={
 const support=(id,disposition,reason)=>({id,label:choices[id][0],disposition,benefit:choices[id][1],tradeoff:choices[id][2],reason});
 const qualification='Rule-based fictional decision support. Exposure is a source balance, not expected recovery, savings, loss or payment probability. No payer policy verified; no action authorized.';
 function unavailable(reason,state,day){
- return {status:'source_hold',revision:state.lastSourceRevision??null,asOf:day,preferred:'refresh_source',preferredLabel:choices.refresh_source[0],reason,options:[support('refresh_source','first',reason),support('defer_changes','hold','Do not use unverified evidence.')],risks:['Source evidence is unavailable or stale.'],financial:null,deadline:null,basis:'source_unverified',policy:'unverified',requiresReview:true,execution:'disabled',qualification};
+ return {status:'source_hold',revision:state.lastSourceRevision??null,asOf:day,preferred:'refresh_source',preferredLabel:choices.refresh_source[0],reason,options:[support('refresh_source','first',reason),support('defer_changes','hold','Do not use unverified evidence.')],risks:['Source evidence is unavailable or stale.'],financial:null,deadline:null,basis:'source_unverified',experience:experienceForTask(state,null,{sourceStale:true}),policy:'unverified',requiresReview:true,execution:'disabled',qualification};
 }
 export function decisionPlan(state,task,day,{sourceStale=false}={}){
  try{
@@ -73,12 +74,19 @@ export function decisionPlan(state,task,day,{sourceStale=false}={}){
   }else{
    preferred=types[0];reason=expected.type==='systemic_issue'?'Multiple records share a rejection reason in the same practice; compare the shared pattern before individual correction.':expected.type==='timely_filing'?'Validate the deadline and receipt pathway before any correction or filing decision.':'Start with the observed workflow evidence before relying on a policy or payment conclusion.';
   }
+  const experience=experienceForTask(state,current,{day});
+  if(status==='compare'&&experience.feedback.some(f=>f.preferred===preferred&&f.feedback==='wrong_approach')){
+   if(urgent){reason+=' A supervisor marked a similar approach unsuitable; escalate immediately while preserving this urgent source check.';}
+   else{status='escalate';preferred='escalate_supervisor';reason='A supervisor marked the same investigative approach unsuitable in a matching fictional case. Compare current evidence with that feedback before choosing another approach.';}
+  }else if(status==='compare'&&experience.feedback.some(f=>f.preferred===preferred&&f.feedback==='needs_more_evidence')){
+   reason+=' Prior matching review needed more evidence; verify the missing prerequisites before relying on this approach.';
+  }
   comparison.push(support(preferred,'first',reason));
   const isGate=status!=='compare';
   for(const id of secondary.filter(id=>id!==preferred))comparison.push(support(id,isGate?'blocked':'next',isGate?'Current dependency must be resolved first.':'Complementary investigation; use after the preferred check or in parallel if authorized.'));
   if(preferred!=='escalate_supervisor')comparison.push(support('escalate_supervisor','conditional','Escalate if evidence is missing, conflicting, the deadline is urgent or the issue exceeds authority.'));
   if(preferred!=='defer_changes')comparison.push(support('defer_changes','hold','Billing changes remain disabled regardless of which investigative option is preferred.'));
   const advisories=quality.modes.filter(m=>m.status==='passed').map(m=>{const a=state.work.audit.find(e=>e.id===m.eventId)?.advisory;return {mode:m.mode,decision:a.decision,action:a.action,aligned:a.decision==='escalate'?preferred==='escalate_supervisor':a.action===preferred};});
-  return {status,revision:state.lastSourceRevision,asOf:day,preferred,preferredLabel:choices[preferred][0],reason,options:comparison,risks,financial,deadline,followup:followup??null,basis:advisories.length?'source_and_verified_advisory':'source_snapshot_only',policy:policyResearch(expected).status,advisories,requiresReview:true,execution:'disabled',qualification};
+  return {status,revision:state.lastSourceRevision,asOf:day,preferred,preferredLabel:choices[preferred][0],reason,options:comparison,risks,financial,deadline,followup:followup??null,basis:advisories.length?'source_and_verified_advisory':'source_snapshot_only',experience,policy:policyResearch(expected).status,advisories,requiresReview:true,execution:'disabled',qualification};
  }catch{return unavailable('Decision evidence could not be validated; refresh the fictional source.',state,day);}
 }

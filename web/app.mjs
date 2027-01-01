@@ -49,7 +49,7 @@ function render(){
   b.append(top,meta);$('queue').append(b);
  }
  // Preserve in-progress text while polling. Never overwrite the supervisor's draft.
- const focused=['rationale','followup-date','followup-note'].includes(document.activeElement?.id)?document.activeElement.id:null;
+ const focused=['rationale','followup-date','followup-note','experience-feedback'].includes(document.activeElement?.id)?document.activeElement.id:null;
  $('detail').replaceChildren();const t=queue.find(t=>t.id===selected);
  if(!t)$('detail').append(el('p','Select a task to inspect its recommendation.','empty'));
  else{
@@ -90,7 +90,12 @@ function render(){
   else if(t.executionPending)b.append(el('p','Execution awaiting verification. Inspect Controlled execution before reviewing.','callout'));
   else if(t.status==='proposed'){
    const key=t.id+':'+t.reviewToken;const l=el('label','Review rationale (synthetic only)');l.htmlFor='rationale';const note=el('textarea');note.id='rationale';note.maxLength=500;note.rows=3;note.placeholder='Record why you approved or returned this proposal.';note.value=drafts.get(key)||'';note.addEventListener('input',()=>drafts.set(key,note.value));b.append(l,note);
-   const actions=el('div',null,'actions');const decide=decision=>{if(!note.value.trim()){notify('A review rationale is required.');note.focus();return;}mutate('review',{id:t.id,decision,note:note.value,reviewToken:t.reviewToken})};
+   const feedbackLabel=el('label','Optional experience feedback on the recommended first step');feedbackLabel.htmlFor='experience-feedback';
+   const feedback=el('select');feedback.id='experience-feedback';
+   for(const [value,label] of [['not_assessed','Not assessed'],['useful','Useful approach (approve)'],['needs_more_evidence','Needs more evidence (return)'],['wrong_approach','Unsuitable approach (return)']]){const o=el('option',label);o.value=value;feedback.append(o);}
+   feedback.value=t.decisionPlan?.experience?.status==='available'?(drafts.get(key+':feedback:'+t.decisionPlan?.preferred)||'not_assessed'):'not_assessed';feedback.addEventListener('change',()=>drafts.set(key+':feedback:'+t.decisionPlan?.preferred,feedback.value));
+   if(t.decisionPlan?.experience?.status==='available')b.append(feedbackLabel,feedback,el('p','Feedback informs similar fictional cases; it does not confirm claim resolution. Marker execution does not submit this optional feedback.','meta'));
+   const actions=el('div',null,'actions');const decide=decision=>{if(!note.value.trim()){notify('A review rationale is required.');note.focus();return;}if(feedback.value!=='not_assessed'&&(decision==='approve'?feedback.value!=='useful':feedback.value==='useful')){notify('Choose feedback that matches the review decision.');return;}mutate('review',{id:t.id,decision,note:note.value,reviewToken:t.reviewToken,feedback:feedback.value,feedbackPreferred:t.decisionPlan?.preferred})};
    const approve=button('Mark reviewed','primary',()=>decide('approve'));approve.disabled=t.quality?.status==='hold';actions.append(approve,button('Return for follow-up','secondary',()=>decide('return')));b.append(actions);
    if(t.canExecute){b.append(el('h4','Controlled simulator action'),el('p','Record an internal investigation marker for '+t.evidence[0].recordId+'. No claim status, payment, diagnosis or coverage changes.','meta'),button('Approve & record marker','secondary',()=>{if(!note.value.trim()){notify('Enter a review rationale first.');return;}mutate('execute',{id:t.id,note:note.value,reviewToken:t.reviewToken});}));}
   }else b.append(el('p','Run the synthetic scan to prepare a proposal.','meta'));
@@ -116,6 +121,10 @@ function renderDecisionPlan(container,plan){
  for(const choice of plan.options){const item=el('div',null,'brief-fact');item.append(el('strong',choice.label+' · '+choice.disposition),el('p',choice.reason,'meta'),el('p','Benefit: '+choice.benefit),el('p','Trade-off: '+choice.tradeoff,'meta'));details.append(item);}
  container.append(details);
  if(plan.advisories?.some(a=>!a.aligned))container.append(el('p','An advisory suggested a different action. Compare it with the risk-based preference; supervisor judgment is required.','callout'));
+ if(plan.experience){const memory=plan.experience;const m=el('details');m.append(el('summary','Experience memory'),el('p',memory.guidance),el('p',memory.priorDistinctRecords+' distinct prior matching records · '+memory.otherRecords+' not in this task · '+memory.feedback.length+' prior reviews','meta'));
+ for(const f of memory.feedback){m.append(el('p',f.at.slice(0,10)+' · '+f.taskId+' · '+f.feedback.replaceAll('_',' ')+' · '+f.preferred.replaceAll('_',' '),'meta'));}
+ for(const c of memory.sourceChanges){m.append(el('p',c.recordId+' · '+c.status.replaceAll('_',' ')+' → '+c.currentStatus.replaceAll('_',' '),'meta'));}
+ m.append(el('p',memory.qualification,'meta'));container.append(m);}
  container.append(el('p',plan.qualification,'meta'));
 }
 function renderWorkload(scope){
@@ -141,7 +150,7 @@ async function loadReport(){
  const seq=++reportGeneration;report=null;$('report-export').disabled=true;$('report-content').textContent='Generating report…';const date=$('report-date').value;const workspace=$('workspace').value;
  try{const result=await request('report?'+new URLSearchParams({date,workspace}).toString());if(seq!==reportGeneration)return;report=result;
  const content=$('report-content');content.className='report-content';content.replaceChildren();
- const rows=[['New tasks',report.activity.sourceDiscovered],['Proposals',report.activity.proposalsCreated],['Advisory investigations',report.activity.advisoryInvestigations],['Quality holds',report.activity.qualityHolds],['Quality repairs',report.activity.qualityRepairs],['Approved reviews',report.activity.approvedReviews],['Returned reviews',report.activity.returnedReviews],['Follow-ups due / overdue',report.currentBacklog.followupsDue],['Current backlog',report.currentBacklog.open],['Current illustrative exposure',money(report.currentBacklog.illustrativeExposure)]];
+ const rows=[['New tasks',report.activity.sourceDiscovered],['Proposals',report.activity.proposalsCreated],['Advisory investigations',report.activity.advisoryInvestigations],['Quality holds',report.activity.qualityHolds],['Quality repairs',report.activity.qualityRepairs],['Experience feedback',report.activity.experienceFeedback],['Approved reviews',report.activity.approvedReviews],['Returned reviews',report.activity.returnedReviews],['Follow-ups due / overdue',report.currentBacklog.followupsDue],['Current backlog',report.currentBacklog.open],['Current illustrative exposure',money(report.currentBacklog.illustrativeExposure)]];
  const metrics=el('div',null,'report-grid');for(const [label,value] of rows){const cell=el('div');cell.append(el('small',label),el('strong',String(value)));metrics.append(cell);}content.append(metrics);if(report.currentDecisionPlans?.length){const d=el('details');d.append(el('summary','Current decision recommendations'));for(const item of report.currentDecisionPlans){d.append(el('p',item.priority+' · '+item.taskId+' · '+item.plan.preferredLabel+' — '+item.plan.reason,'meta'));}content.append(d);}content.append(el('p',report.qualification,'meta'));$('report-export').disabled=false;
  }catch(e){if(seq===reportGeneration){report=null;$('report-export').disabled=true;$('report-content').textContent='Report unavailable.';notify(e.message)}}
 }

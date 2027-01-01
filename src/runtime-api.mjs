@@ -1,3 +1,4 @@
+import {validFeedback} from './experience-memory.mjs';
 import {runDailyWork,validWorkspace} from './daily-workload.mjs';
 import {investigatePersisted,rehearsalTransport} from './reasoning-agent.mjs';
 import {advanceScenario,revisionFor} from './scenario.mjs';
@@ -59,9 +60,10 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    try{const result=await investigatePersisted({store,adapter:adapterFor(origin),id:data.id,token:data.investigationToken,now:now(),transport:advisoryTransport,mode:advisoryMode,guard:reviewGuard});kind=result.kind;}
    catch(e){throw error(409,/stale|active scan|receipt/i.test(e.message)?'Investigation source or task is no longer current; refresh and check evidence.':'Investigation did not produce a verified advisory result; no action was executed.');}
   }else if(path==='/runtime/api/review'){
-   fields(data,['id','decision','note','reviewToken']);
+   fields(data,['id','decision','note','reviewToken','feedback','feedbackPreferred']);
    if(typeof data.id!=='string'||!['approve','return'].includes(data.decision)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500||!Number.isSafeInteger(data.reviewToken))throw error(400,'Task, review token, decision and synthetic rationale required');
-   await reviewPersisted(store,data.id,'Demo supervisor',data.decision,data.note,now(),data.reviewToken,reviewGuard);kind='review_recorded';
+   if(!validFeedback(data.feedback===undefined?'not_assessed':data.feedback,data.decision)||data.feedback!==undefined&&data.feedback!=='not_assessed'&&typeof data.feedbackPreferred!=='string')throw error(400,'Choose feedback appropriate to the review decision');
+   await reviewPersisted(store,data.id,'Demo supervisor',data.decision,data.note,now(),data.reviewToken,reviewGuard,data.feedback??'not_assessed',data.feedbackPreferred);kind='review_recorded';
   }else if(path==='/runtime/api/execute'){
    fields(data,['id','note','reviewToken']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.reviewToken)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500)throw error(400,'Task, current proposal token and rationale required');

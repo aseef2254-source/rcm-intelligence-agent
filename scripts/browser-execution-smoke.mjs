@@ -62,12 +62,23 @@ try{
  assert.equal(await adapter.readReceipt(randomUUID()),null);
  assert.equal((await adapter.readReceipt(j.operationId)).operationId,j.operationId);
  assert.ok(traffic.filter(r=>r.navigation||r.method==='POST').every(r=>allowedBrowserRequest(origin,r.url,r.method)),JSON.stringify(traffic.filter(r=>(r.navigation||r.method==='POST')&&!allowedBrowserRequest(origin,r.url,r.method))));
+ // Save explicit feedback on a fictional denial before its balance changes.
+ await consolePage.getByRole('button',{name:/Investigate simulated denial/}).click();
+ await consolePage.locator('#rationale').fill('Useful fictional first step, still requires payer verification.');
+ await consolePage.locator('#experience-feedback').selectOption('useful');
+ await consolePage.getByRole('button',{name:'Mark reviewed',exact:true}).click();
+ await consolePage.waitForFunction(()=>!document.querySelector('#queue').textContent.includes('TASK-SIM-106'));
+ assert.ok((await store.read()).work.audit.some(e=>e.taskId==='TASK-SIM-106'&&e.experience?.feedback==='useful'));
  // The next stage is scanned through the browser and existing receipt retained.
  await consolePage.getByRole('button',{name:'Advance workday'}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Previous worklist is stale'));
  await consolePage.getByRole('button',{name:'Discover & scan'}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Current stage scanned')&&document.querySelector('#queue').textContent.includes('SIM-113'));
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
+ await consolePage.getByRole('button',{name:/Investigate simulated denial/}).click();
+ await consolePage.getByText('Experience memory',{exact:true}).click();
+ await consolePage.getByText(/supervisor found a similar decision useful/).waitFor();
+ assert.equal(traffic.filter(r=>r.method==='POST').length,1);
  assert.equal((await portalStore.read()).portalReceipts.length,1);
  assert.equal(traffic.filter(r=>r.method==='POST').length,1);
  await consolePage.getByRole('button',{name:'Run workload',exact:true}).click();

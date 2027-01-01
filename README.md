@@ -1,8 +1,16 @@
 # RCM Intelligence Agent
 
-**Version 1.6.0 — risk-based decision intelligence**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 1.7.0 — experience memory and supervisor feedback**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Experience memory (v1.7)
+
+A complete scan records an observation of the exact shipped fictional source revision (timestamp and digest). The bounded memory recognizes only observed revisions, never fabricates skipped workdays, and counts distinct matching records rather than repeat scans. Historical cases are matched by practice and workflow/reason family. Status changes and disappearance from the source are separate signals, not proof of successful recovery or that the agent caused an outcome.
+
+During ordinary proposal review, the supervisor can optionally rate the displayed first step: useful (approve), needs more evidence (return), unsuitable approach (return), or not assessed. Feedback is bound to the exact current revision, evidence, and decision preference; stale preference feedback is rejected. The free-text rationale stays in the audit log and is not treated as a policy instruction. A matching prior unsuitable approach can change a later otherwise actionable recommendation to supervisor escalation (urgent source checks are preserved); missing-evidence feedback adds a prerequisite check. Useful feedback only supports reusing a checklist after checking current evidence. Receipt, quality, source and existing review/deadline gates always take precedence. The simulator marker path is not rated as successful. Memory is advisory-only, not model training, and no API or live payer access is introduced.
+
+Older snapshots without observations are not backfilled; scan the current fictional workday to start recording experience. Memory is visible in the task comparison, saved workload plan and report export. The local workspace filter is not a production tenant/security boundary.
 
 ## Decision intelligence (v1.6)
 
