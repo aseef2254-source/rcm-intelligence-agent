@@ -14,3 +14,5 @@
 
 #adaptive-lab .filters label{min-width:0;max-width:100%}#adaptive-case{width:min(100%,440px);max-width:100%;min-width:0}#adaptive-limit{max-width:100%}#adaptive-result{overflow-wrap:anywhere;padding-inline:0}
 @media(max-width:760px){#adaptive-lab .filters label:first-child{flex:0 0 100%}#adaptive-case{width:100%}#adaptive-lab .filters button{max-width:100%;white-space:normal}}
+
+#policy-lab .filters label{min-width:0;max-width:100%}#policy-case{width:min(100%,440px);max-width:100%;min-width:0}#policy-result{overflow-wrap:anywhere}@media(max-width:760px){#policy-lab .filters label{flex:0 0 100%}#policy-case{width:100%}}

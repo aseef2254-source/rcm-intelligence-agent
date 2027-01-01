@@ -55,6 +55,16 @@ try{
  await page.locator('#adaptive-case').selectOption('LAB-105');
  await page.getByRole('button',{name:'Run adaptive investigation'}).click();
  await page.locator('#adaptive-result').getByText(/supervisor handoff/).waitFor();
+ await page.locator('#policy-case').selectOption('POL-001');
+ await page.getByRole('button',{name:'Research policy'}).click();
+ await page.locator('#policy-result').getByText(/review ready not verified/).waitFor();
+ await page.getByRole('button',{name:'Acknowledge fictional review'}).click();
+ await page.locator('#policy-result').getByText(/review acknowledged —/).waitFor();
+ await page.locator('#policy-case').selectOption('POL-005');
+ await page.getByRole('button',{name:'Research policy'}).click();
+ await page.locator('#policy-result').getByText(/conflicting evidence/).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Acknowledge fictional review'}).count(),0);
+
 
  await page.getByText('Inspect fictional evidence (3 records)',{exact:true}).click();
  await page.getByText('EVD-023-03 · ledger · cited',{exact:true}).waitFor();

@@ -1,3 +1,4 @@
+import {validPolicyReviews} from './policy-knowledge.mjs';
 import {validObservation} from './experience-memory.mjs';
 // Local synthetic runtime persistence. Not a production database or a tenant boundary.
 import { mkdir, readFile, open, rename, unlink } from 'node:fs/promises';
@@ -11,6 +12,7 @@ export function emptyRuntime(){return {format:FORMAT,work:{tasks:[],audit:[]},ac
 function check(state){
  if(!state||state.format!==FORMAT||!Array.isArray(state.work?.tasks)||!Array.isArray(state.work?.audit)||!Array.isArray(state.runs)||!state.schedule||state.work.tasks.some(t=>t.synthetic!==true))throw Error('Invalid synthetic runtime snapshot');
  if(state.work.tasks.some(t=>t.followup!==undefined&&(!validFollowup(t.followup)||!needsFollowup(t)||!state.work.audit.some(e=>e.id===t.followup.token&&e.taskId===t.id&&e.workspace===t.workspace&&['followup_scheduled','followup_rescheduled'].includes(e.event)&&e.due===t.followup.due))))throw Error('Invalid follow-up snapshot');
+ if(state.policyReviews!==undefined&&!validPolicyReviews(state.policyReviews))throw Error('Invalid fictional policy review ledger');
  if(state.lastSourceObservation!=null&&(!validObservation(state.lastSourceObservation)||state.lastSourceObservation.revision!==state.lastSourceRevision||state.lastSourceObservation.at!==state.lastCompletedAt))throw Error('Invalid latest fictional source observation');
  if(state.experienceObservations!==undefined&&(!Array.isArray(state.experienceObservations)||state.experienceObservations.length>4||state.experienceObservations.some(o=>!validObservation(o))||new Set(state.experienceObservations.map(o=>o.revision)).size!==state.experienceObservations.length))throw Error('Invalid fictional experience observations');
  if(state.executions!==undefined&&(!Array.isArray(state.executions)||state.executions.some(j=>!validJournal(j))||new Set(state.executions.map(j=>j.operationId)).size!==state.executions.length))throw Error('Invalid execution journal');

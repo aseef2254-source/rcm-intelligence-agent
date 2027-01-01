@@ -1,8 +1,12 @@
 # RCM Intelligence Agent
 
-**Version 2.0.0 — adaptive investigation rehearsal**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 2.1.0 — policy evidence research rehearsal**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Policy evidence research (v2.1)
+
+The policy lab offers 13 fictional cases and a versioned corpus of 14 fictional documents. Screen by exact topic, payer, product, jurisdiction, service code, network, provider type, publication date, service-date effective interval and source-copy freshness. Explicit applicable replacements suppress superseded versions; stale newer versions or potentially relevant stale peers block review. Conflicts block acknowledgment. Source-screening traces include content fingerprints. An operator can acknowledge only a review-ready evidence set using its current fingerprint-bound token; the local review ledger survives restart. This is acknowledgment of fictional evidence, not payer-policy approval or actual eligibility, filing, reimbursement or medical guidance. The existing real primary-source link directory remains separate; no automated live retrieval or real policy ingestion is enabled. Current task reports identify missing policy applicability scope without borrowing fictional findings.
 
 ## Adaptive investigation (v2.0)
 

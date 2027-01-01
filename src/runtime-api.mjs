@@ -1,3 +1,4 @@
+import {policyCases,investigatePolicy,acknowledgePolicyReview} from './policy-knowledge.mjs';
 import {adaptiveCases,runAdaptiveCase} from './adaptive-workflow.mjs';
 import {validStrategy,validCapacity} from './operations-manager.mjs';
 import {validFeedback} from './experience-memory.mjs';
@@ -41,6 +42,12 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    if([...params.keys()].some(k=>!['id','limit'].includes(k))||params.getAll('id').length!==1||params.getAll('limit').length>1)throw error(400,'Invalid fictional case parameters');
    try{json(res,200,runAdaptiveCase(params.get('id'),params.has('limit')?Number(params.get('limit')):6));}catch(e){if(/Invalid source budget|Unknown fictional case/.test(e.message))throw error(400,e.message);throw e;}return true;
   }
+  if(req.method==='GET'&&path==='/runtime/api/policy-cases'){json(res,200,{cases:policyCases()});return true;}
+  if(req.method==='GET'&&path==='/runtime/api/policy-case'){
+   const params=new URL(req.url,origin).searchParams;
+   if([...params.keys()].some(k=>k!=='id')||params.getAll('id').length!==1)throw error(400,'Invalid fictional policy case parameters');
+   try{json(res,200,investigatePolicy(params.get('id'),(await store.read()).policyReviews||[]));}catch(e){if(/Unknown fictional policy case/.test(e.message))throw error(400,e.message);throw e;}return true;
+  }
   if(req.method==='GET'&&path==='/runtime/api/sources'){json(res,200,{scope:'Directory only — not a policy decision',sources:PRIMARY_SOURCES});return true;}
   if(req.method==='GET'&&path==='/runtime/api/report'){
    const params=new URL(req.url,origin).searchParams,date=params.get('date')||now().slice(0,10),workspace=params.get('workspace')||'';
@@ -51,7 +58,11 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   // Loopback is not authentication; reject cross-origin writes and non-JSON forms.
   if(req.headers.origin!==origin)throw error(403,'Same-origin request required');
   const data=await body(req);let kind;
-  if(path==='/runtime/api/scenario-advance'){
+  if(path==='/runtime/api/policy-review'){
+   fields(data,['id','token']);
+   if(typeof data.id!=='string'||typeof data.token!=='string')throw error(400,'Fictional case and review token required');
+   try{json(res,200,await acknowledgePolicyReview(store,data.id,data.token,now()));}catch(e){if(/Unknown fictional policy case|Invalid policy review token/.test(e.message))throw error(400,e.message);if(/Stale or ineligible policy review|Policy review capacity reached/.test(e.message))throw error(409,e.message);throw e;}return true;
+  }else if(path==='/runtime/api/scenario-advance'){
    fields(data,['stage']);if(!scenario)throw error(409,'Scenario replay mode is not enabled');
    if(!Number.isSafeInteger(data.stage))throw error(400,'Current stage required');
    try{scenario=await advanceScenario({store,portalStore,expectedStage:data.stage});}catch(e){throw error(409,e.message);}

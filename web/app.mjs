@@ -61,6 +61,7 @@ function render(){
   b.append(el('h4','Proposed next action'),el('div',t.recommendation,'callout'),el('p','Evidence: '+t.evidenceStatus,'meta'));
   if(t.brief){b.append(el('h4','Root-cause hypothesis'),el('p',t.brief.hypothesis));const findings=el('div',null,'brief-facts');for(const fact of t.brief.sourceFacts){const row=el('div',null,'brief-fact');row.append(el('strong',fact.recordId));const ul=el('ul');for(const obs of fact.observations)ul.append(el('li',obs.name+': '+String(obs.value).replaceAll('_',' ')));row.append(ul);findings.append(row);}b.append(el('h4','Observed source facts'),findings,el('h4','Investigation checklist'));const steps=el('ol');for(const step of t.brief.investigate)steps.append(el('li',step));b.append(steps,el('h4','Prevent recurrence'),el('div',t.brief.prevention.join(' '),'callout'),el('h4','Payer policy — unverified'),el('p',t.brief.policy.message),el('p','Missing scope: '+t.brief.policy.missingScope.join(', '),'meta'));}
   if(t.decisionPlan)renderDecisionPlan(b,t.decisionPlan);
+  if(t.policyResearchGuidance){const p=t.policyResearchGuidance,d=el('details');d.append(el('summary','Policy research prerequisites'),el('p',p.reason),el('p','Missing scope: '+p.missingScope.join(', '),'meta'));b.append(d);}
   if(t.adaptiveGuidance){const a=t.adaptiveGuidance,d=el('details');d.append(el('summary','Adaptive evidence strategy'),el('p',a.next),el('p',a.status.replaceAll('_',' '),'meta'));if(a.evidenceNeeded.length){const list=el('ul');for(const e of a.evidenceNeeded)list.append(el('li',e));d.append(list);}if(a.ifConflict)d.append(el('p',a.ifConflict,'callout'));d.append(el('p',a.qualification,'meta'));b.append(d);}
   if(t.practiceExample){const x=t.practiceExample;b.append(el('h4','Related practice example'),el('p',x.title+' — '+x.assessment.finding,'callout'),el('p',x.qualification,'meta'),button('Open practice case','secondary',()=>{ $('lab-workflow').value=x.input.workflow;renderLabOptions(x.input.id);$('lab-result').scrollIntoView({block:'center'});}));}
   if(t.memory){
@@ -239,4 +240,27 @@ $('adaptive-run').addEventListener('click',async()=>{
  }catch(e){if(seq===adaptiveGeneration)box.textContent=e.message;}
  finally{if(seq===adaptiveGeneration)$('adaptive-run').disabled=false;}
 });
-setButtons();refresh();loadSources();loadReport();loadLab();loadAdaptiveCases();setInterval(()=>refresh(true),2500);
+let policyGeneration=0;
+async function loadPolicyCases(){
+ try{const data=await request('policy-cases');const select=$('policy-case');select.replaceChildren();
+ for(const c of data.cases){const option=el('option',c.id+' · '+c.title);option.value=c.id;select.append(option);}
+ $('policy-run').disabled=false;
+ }catch{$('policy-result').textContent='Policy research cases unavailable.';}
+}
+function showPolicy(result,seq){
+ const box=$('policy-result');box.replaceChildren(el('h3',result.title),el('p',result.status.replaceAll('_',' ')+' — '+result.reason,'callout'),el('p','Service date '+result.serviceDate+' · research as of '+result.asOf+' · '+result.topic.replaceAll('_',' '),'meta'));
+ const scope=el('details');scope.append(el('summary','Applicability scope'));for(const [k,v] of Object.entries(result.scope))scope.append(el('p',k+': '+(v||'missing'),'meta'));box.append(scope);
+ if(result.candidates.length){box.append(el('h4','Candidate fictional documents'));for(const c of result.candidates){const d=el('div',null,'brief-fact');d.append(el('strong',c.id+' · version '+c.version),el('p',c.finding),el('p',c.section+' · effective '+c.effectiveFrom+' to '+c.effectiveTo+' · retrieved '+c.retrievedOn,'meta'));box.append(d);}}
+ if(result.sourceTrace.length){const d=el('details');d.append(el('summary','Source screening and provenance'));for(const r of result.sourceTrace){const line=el('div',null,'brief-fact');line.append(el('strong',r.id+' · '+r.disposition.replaceAll('_',' ')),el('p',r.scope.product+' · '+r.authority+' · version '+r.version+' · published '+r.publishedOn+' · retrieved '+r.retrievedOn,'meta'),el('p','SHA-256 '+r.hash,'meta'));d.append(line);}box.append(d);}
+ if(result.status==='review_ready_not_verified'){
+  const b=button('Acknowledge fictional review','secondary',async()=>{b.disabled=true;try{const next=await request('policy-review',{id:result.id,token:result.reviewToken});if(seq===policyGeneration)showPolicy(next,seq);}catch(e){if(seq===policyGeneration){box.append(el('p',e.message,'callout'));b.disabled=false;}}});box.append(b);
+ }
+ if(result.review)box.append(el('p','Review acknowledgment saved '+stamp(result.review.at)+'. No real policy verified.','meta'));
+ box.append(el('p',result.qualification,'meta'));
+}
+$('policy-case').addEventListener('change',()=>{policyGeneration++;$('policy-result').replaceChildren();$('policy-run').disabled=false;});
+$('policy-run').addEventListener('click',async()=>{
+ const seq=++policyGeneration;$('policy-run').disabled=true;$('policy-result').textContent='Screening fictional documents…';
+ try{const result=await request('policy-case?'+new URLSearchParams({id:$('policy-case').value}));if(seq===policyGeneration)showPolicy(result,seq);}catch(e){if(seq===policyGeneration)$('policy-result').textContent=e.message;}finally{if(seq===policyGeneration)$('policy-run').disabled=false;}
+});
+setButtons();refresh();loadSources();loadReport();loadLab();loadAdaptiveCases();loadPolicyCases();setInterval(()=>refresh(true),2500);
