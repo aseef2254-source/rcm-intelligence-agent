@@ -1,0 +1,40 @@
+RCM INTELLIGENCE AGENT 2.6 — FICTIONAL PRACTICE
+================================================
+
+This is a local prototype for learning the revenue-cycle agent workflow.
+It cannot access SimplePractice, TherapyNotes, BestNotes, or payer websites.
+Do not enter actual patient information or client login credentials.
+
+FIRST TIME ON A DESKTOP COMPUTER
+1. Extract the entire ZIP to a folder. Do not run files inside the ZIP.
+2. Install Node.js (20 or newer; preferably a supported LTS) from https://nodejs.org/.
+3. Windows: double-click Start-Pilot-Windows.cmd.
+   macOS: open Start-Pilot-macOS.command (or use Terminal as explained below).
+   Linux: run Start-Pilot-Linux.sh in a terminal.
+4. Choose practice 1 and mode 1 to start the guided four-workday replay.
+   Your browser should open. If not, open the local address shown in the terminal.
+5. In the terminal, copy the temporary Supervisor key. On the sign-in screen
+   select Supervisor and paste the key. Do not use your actual login password.
+6. On the Guided practice panel, click Arm fictional agent and then Prepare
+   prioritized work. The agent scans and investigates fictional records.
+7. Click Inspect next priority case. Review the evidence, write a fictional
+   rationale, and choose a permitted review or approved internal marker.
+8. View daily report or go to the next fictional workday. Repeat as desired.
+9. Click Emergency stop when finished; sign out, then press Ctrl+C in the
+   launcher terminal to shut down the local agent.
+
+The temporary keys change each time you launch. The saved fictional practice
+history stays on your computer. The pilot starts stopped after every restart.
+No paid API or monthly hosting service is needed for this offline practice.
+No real client login or PHI is authorized.
+
+If a desktop launcher does not open, use a terminal in the extracted folder:
+  node scripts/pilot.mjs
+Optional fresh replay (temporary state, removed on normal exit):
+  node scripts/pilot.mjs --fresh
+
+The default uses a local simulator API (not a real browser-operated EHR).
+Optional browser-controlled fictional portal mode requires Playwright and
+Chromium; see docs/PILOT_GUIDE.md. Android-only installation was not validated.
+For real patient data, additional security, authorized EHR connectivity and
+HIPAA/other applicable compliance assessment remain prerequisites.

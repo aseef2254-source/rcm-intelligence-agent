@@ -1,6 +1,6 @@
 {
   "name": "rcm-intelligence-agent",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "private": true,
   "type": "module",
   "description": "Synthetic, auditable healthcare revenue cycle workflow agent prototype",
@@ -25,7 +25,8 @@
     "acceptance": "node scripts/acceptance.mjs",
     "verify": "npm test && npm run acceptance",
     "practice:shift": "node src/practice-shift-demo.mjs",
-    "start:browser": "node scripts/start.mjs --browser"
+    "start:browser": "node scripts/start.mjs --browser",
+    "pilot": "node scripts/pilot.mjs"
   },
   "engines": {
     "node": ">=20"

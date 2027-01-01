@@ -11,7 +11,7 @@ async function request(path,payload){const r=await fetch('/runtime/api/'+path,pa
 function setButtons(){const s=snapshot?.scenario;$('scenario-advance').disabled=mutating||!s||s.stale||!s.canAdvance||!!snapshot.active;for(const id of ['scan','schedule','workload-schedule','managed-run','managed-schedule','workload','pause','retry','refresh'])$(id).disabled=mutating||!snapshot||(['schedule','workload-schedule','managed-schedule'].includes(id)&&!snapshot.schedulerEnabled)||(id==='pause'&&!snapshot.schedule.intervalMs)||!!(snapshot?.security&&id!=='refresh'&&(snapshot.security.stopped||snapshot.security.role==='viewer'||snapshot.security.role==='operator'&&id.includes('schedule')));if(snapshot?.security&&(snapshot.security.stopped||snapshot.security.role!=='supervisor'))$('scenario-advance').disabled=true;}
 async function mutate(path,payload){
  if(mutating)return;if(snapshot?.security&&(snapshot.security.stopped||snapshot.security.role==='viewer'||snapshot.security.role==='operator'&&!['scan','workload','investigate','followup','retry','pause'].includes(path))){notify('Your role or emergency stop prevents this action.');return;}mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',workload_completed:'Workload handoff ready; no external action.',workload_partial:'Workload stopped safely; inspect partial handoff.',advisory_investigation:'Read-only investigation completed; supervisor review required.',advisory_cached:'Existing verified advisory trace retained; no additional model call.',advisory_repaired:'Fresh investigation passed quality checks; prior hold cleared for this mode.',advisory_quality_hold:'Investigation did not pass quality checks. Approval held.',scenario_advanced:'New fictional workday loaded. Scan to refresh the queue.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',execution_verified:'Simulator marker verified.',execution_uncertain:'Result uncertain. Inspect the execution receipt.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
- catch(e){notify(e.message);}finally{mutating=false;setButtons()}
+ catch(e){notify(e.message);}finally{mutating=false;setButtons();if(snapshot)renderPilotGuide()}
 }
 async function refresh(silent=false){
  if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.security,data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt,data.prevention,data.operations,data.workflowCycle,data.workloadRuns,data.activeWorkload])!==JSON.stringify([snapshot?.security,snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt,snapshot?.prevention,snapshot?.operations,snapshot?.workflowCycle,snapshot?.workloadRuns,snapshot?.activeWorkload]);snapshot=data;if(changed){render();if(data.clientScope)loadReport();}else setButtons();}}
@@ -20,6 +20,7 @@ async function refresh(silent=false){
 function render(){
  if(!snapshot)return;
  renderSecurity();
+ renderPilotGuide();
  if(snapshot.clientScope){const s=$('workspace');if(!s.disabled){const option=el('option',snapshot.clientScope);option.value=snapshot.clientScope;s.replaceChildren(option);s.disabled=true;}for(const id of ['practice-lab','adaptive-lab','policy-lab'])$(id).hidden=true;}
  $('transport-mode').textContent=snapshot.transport==='browser-ui'?'Transport: restricted Chromium browser UI — semantic navigation; opens source records, fills approved marker forms and reopens receipts.':'Transport: local simulator API. Browser-operated mode is available with npm run start:browser.';
  const scenario=snapshot.scenario;$('scenario-panel').hidden=!scenario;
@@ -286,6 +287,48 @@ $('policy-run').addEventListener('click',async()=>{
  const seq=++policyGeneration;$('policy-run').disabled=true;$('policy-result').textContent='Screening fictional documents…';
  try{const result=await request('policy-case?'+new URLSearchParams({id:$('policy-case').value}));if(seq===policyGeneration)showPolicy(result,seq);}catch(e){if(seq===policyGeneration)$('policy-result').textContent=e.message;}finally{if(seq===policyGeneration)$('policy-run').disabled=false;}
 });
+function renderPilotGuide(){
+ const s=snapshot.security,guide=$('pilot-guide');guide.hidden=!s;if(!s)return;
+ const scenario=snapshot.scenario,rows=snapshot.workflowCycle?.rows||[],ready=rows.filter(r=>r.lane==='review_ready'),pending=rows.filter(r=>r.lane==='investigation_pending'),receipts=rows.filter(r=>r.lane==='receipt_review');
+ const current=!scenario?.stale&&!!snapshot.lastCompletedAt&&snapshot.workflowCycle?.status==='available';
+ const latest=snapshot.workloadRuns?.at(-1),prepared=current&&latest?.status==='completed'&&latest.revision===snapshot.workflowCycle?.revision;
+ $('pilot-day').textContent=scenario?'Workday '+(scenario.stage+1)+' of '+scenario.total:'Daily operations';
+ $('pilot-progress').replaceChildren(el('p',current?'Current source verified · '+ready.length+' ready for review · '+pending.length+' awaiting investigation · '+receipts.length+' uncertain receipt(s)':'Source needs a fresh verified scan.','meta'));
+ const actions=$('pilot-actions');actions.replaceChildren();
+ const add=(label,fn,cls='secondary')=>{const b=button(label,cls,fn);b.disabled=mutating;actions.append(b);};
+ const pick=row=>{selected=row.taskId;render();$('detail').scrollIntoView({block:'start'});};
+ const report=()=>{$('report-content').scrollIntoView({block:'start'});loadReport();};
+ if(s.role==='viewer'){
+  $('pilot-next').textContent='Viewer mode: inspect the fictional worklist and reports. An operator or supervisor must run investigations.';
+  if(current)add('View daily report',report);return;
+ }
+ if(s.stopped){
+  $('pilot-next').textContent=s.role==='supervisor'?'Start here: deliberately resume the stopped fictional agent. You can stop at any time.':'Waiting for a supervisor to resume fictional work.';
+  if(s.role==='supervisor'&&s.ledgerHealthy)add('Arm fictional agent',()=>securityAction('resume'),'primary');return;
+ }
+ if(snapshot.active?.status==='failed'){
+  $('pilot-next').textContent='An incomplete scan reached its retry limit. Reset the retry checkpoint before continuing.';
+  add('Reset scan retry',()=>mutate('retry',{}),'primary');return;
+ }
+ if(receipts.length){
+  $('pilot-next').textContent='An approved marker has an uncertain receipt. Inspect it before doing further work on that case.';
+  add('Inspect execution receipt',()=>$('executions').scrollIntoView({block:'start'}),'primary');return;
+ }
+ if(!prepared||pending.length){
+  $('pilot-next').textContent='Run the managed shift. The agent will discover, prioritize and investigate fictional records, then prepare recommendations for review.';
+  add('Prepare prioritized work',()=>mutate('workload',{workspace:snapshot.clientScope,limit:12,strategy:'portfolio'}),'primary');
+  if(current&&ready.length)add('Inspect next priority case',()=>pick(ready[0]));
+ }else if(ready.length){
+  $('pilot-next').textContent=s.role==='supervisor'?'Review the highest-priority prepared case. Check the evidence and recommended action before deciding whether to approve or return it.':'Prepared recommendations are waiting for a supervisor. Review their evidence without approving.';
+  add('Inspect next priority case',()=>pick(ready[0]),'primary');
+ }else{
+  $('pilot-next').textContent=scenario?.canAdvance?'No prepared cases awaiting review. Inspect the report and advance the fictional workday when ready.':'Review the report and any dependencies. This is a practice summary, not proof of payment recovery.';
+ }
+ if(current){
+  add('View daily report',report);
+  if(s.role==='supervisor'&&scenario?.canAdvance&&!snapshot.active)add('Next fictional workday',()=>mutate('scenario-advance',{stage:scenario.stage}));
+ }
+}
 async function securityAction(action){
  try{const r=await fetch('/security/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const d=await r.json();if(!r.ok)throw Error(d.error);if(action==='logout'){location.replace('/login');return;}if(snapshot){snapshot.security=d;render();}await refresh();}catch(e){notify(e.message);}
 }

@@ -1,8 +1,19 @@
 # RCM Intelligence Agent
 
-**Version 2.5.0 — local security rehearsal and emergency controls**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 2.6.0 — guided local pilot package**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Start without coding (v2.6)
+
+Download the source release ZIP, extract it, and read [START-HERE.txt](START-HERE.txt). With Node.js already installed, Windows users can double-click `Start-Pilot-Windows.cmd`; macOS/Linux users can open the supplied launcher or run `node scripts/pilot.mjs`. This starts a secure, offline fictional pilot with an automatic available local port, fresh local role keys and an easy guided practice panel. It does not require a paid AI key, code editing, npm install or a hosted server. Default transport is the local simulator API; optional restricted Chromium requires installation as described below. See [Pilot guide](docs/PILOT_GUIDE.md).
+
+```sh
+npm run pilot
+npm run pilot -- --client=practice-b --mode=replay --fresh
+```
+
+The new pilot uses separate `.runtime/pilot/<profile>/` paths, never replaces legacy state, and rejects paid-model or external destination options. On every launch, the supervisor must arm the stopped fictional instance. Linux end-to-end launch is covered by automated tests; Windows/macOS and Android desktop support are not verified beyond the supplied desktop launcher scripts (Android is unsupported). The complete set of planned **prototype** milestones is implemented. Live production remains blocked pending separate authorization, security/compliance work and real EHR integration.
 
 ## Secure pilot rehearsal (v2.5)
 

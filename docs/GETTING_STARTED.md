@@ -1,5 +1,7 @@
 # Getting started — fictional prototype only
 
+For v2.6, the recommended path is the secure guided launcher: see [START-HERE.txt](../START-HERE.txt) and [Pilot guide](PILOT_GUIDE.md). The older unprotected sandbox instructions below are retained for developers and fictional training only.
+
 RCM Intelligence Agent 1.0 is a runnable local demonstration of an
 evidence-first billing workflow. It is not a real billing product or an
 autonomous employee. No key, subscription, API usage or dependency download

@@ -27,11 +27,12 @@ try{
  async function login(role){await page.locator('#role').selectOption(role);await page.locator('#access-key').fill(keys[role]);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('heading',{name:'Secure pilot controls'}).waitFor();}
  await login('supervisor');
  assert.equal(await page.getByRole('button',{name:'Discover & scan'}).isDisabled(),true);
- await page.getByRole('button',{name:'Resume work'}).click();
+ await page.getByRole('button',{name:'Arm fictional agent'}).click();
  await page.waitForFunction(()=>!document.querySelector('#scan').disabled);
- await page.getByRole('button',{name:'Discover & scan'}).click();
+ await page.getByRole('button',{name:'Prepare prioritized work'}).click();
  await page.waitForFunction(()=>document.querySelector('#open').textContent==='5');
- await page.getByRole('button',{name:/Unsubmitted claim: verify filing deadline/}).click();
+ await page.getByRole('button',{name:'Inspect next priority case'}).click();
+ await page.locator('#detail').getByRole('heading',{name:'Unsubmitted claim: verify filing deadline'}).waitFor();
  await page.locator('#rationale').fill('Verified fictional source.');
  await page.getByRole('button',{name:'Approve & record marker'}).click();
  await page.waitForFunction(()=>document.querySelector('#executions').textContent.includes('Verified marker'));
