@@ -1,31 +1,44 @@
 // Dependency-free launcher. Never starts a public server or a paid API call.
 import {spawn} from 'node:child_process';
 import {resolve} from 'node:path';
+import {createRequire} from 'node:module';
 const args=process.argv.slice(2);
-if(args.some(a=>!['--scenario','--open','--help'].includes(a))){
- console.error('Usage: node scripts/start.mjs [--scenario] [--open]');process.exitCode=1;
+if(args.some(a=>!['--scenario','--open','--help','--browser','--visible'].includes(a))||args.includes('--visible')&&!args.includes('--browser')){
+ console.error('Usage: node scripts/start.mjs [--scenario] [--open] [--browser] [--visible]');process.exitCode=1;
 }else if(args.includes('--help')){
- console.log('Start the fictional RCM console. --scenario: four-day replay; --open: open the default desktop browser. Node.js 20+ required.');
+ console.log('Start the fictional RCM console. --scenario: four-day replay; --open: open the default desktop browser. --browser: use isolated Chromium UI transport (optional Playwright); --visible: show automation window. Node.js 20+ required.');
 }else if(Number(process.versions.node.split('.')[0])<20){
  console.error('Node.js 20 or newer is required. Install a supported Node.js release from https://nodejs.org/.');process.exitCode=1;
 }else{
- const scenarioMode=args.includes('--scenario'),port=Number(process.env.PORT||(scenarioMode?4174:4173));
+ const scenarioMode=args.includes('--scenario'),browserMode=args.includes('--browser'),port=Number(process.env.PORT||(scenarioMode?4174:4173));
  if(!Number.isSafeInteger(port)||port<1024||port>65535){console.error('PORT must be an integer between 1024 and 65535.');process.exitCode=1;}
  else{
   const {makeServer}=await import('../src/server.mjs');
   const {RuntimeStore}=await import('../src/runtime-store.mjs');
-  const file=resolve(scenarioMode?(process.env.RCM_SCENARIO_FILE||'.runtime/scenario.json'):(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'));
-  const server=makeServer({store:new RuntimeStore(file),scenarioMode,enableScheduler:!scenarioMode});
-  server.once('error',e=>{console.error(e.code==='EADDRINUSE'?'That local port is in use. Close the other simulator or choose an unused PORT.':'Could not start the local simulator.');process.exitCode=1;});
+  const file=resolve(scenarioMode?(process.env.RCM_SCENARIO_FILE||(browserMode?'.runtime/browser-scenario.json':'.runtime/scenario.json')):(process.env.RCM_RUNTIME_FILE||(browserMode?'.runtime/browser.json':'.runtime/state.json')));
+  let browser,context,adapter;
+  if(browserMode){
+   try{
+    const {chromium}=createRequire(import.meta.url)('playwright');
+    const {createRestrictedPage,BrowserExecutionAdapter}=await import('../src/browser-execution-adapter.mjs');
+    const origin='http://127.0.0.1:'+port;
+    browser=await chromium.launch({headless:!args.includes('--visible'),...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{})});
+    const restricted=await createRestrictedPage(browser,origin);context=restricted.context;adapter=new BrowserExecutionAdapter(origin,restricted.page);
+   }catch{await browser?.close();console.error('Browser mode requires Playwright and Chromium. Install with npm install --no-save --package-lock=false playwright@1.62.1 and npx playwright install chromium; no browser was started.');process.exitCode=1;}
+  }
+  if(!browserMode||adapter){
+  const server=makeServer({store:new RuntimeStore(file),scenarioMode,enableScheduler:!scenarioMode,...(browserMode?{adapterFor:()=>adapter,transport:'browser-ui'}:{})});
+  server.once('error',async e=>{await context?.close();await browser?.close();console.error(e.code==='EADDRINUSE'?'That local port is in use. Close the other simulator or choose an unused PORT.':'Could not start the local simulator.');process.exitCode=1;});
   server.listen(port,'127.0.0.1',()=>{
    const url='http://127.0.0.1:'+port;
-   console.log('RCM Intelligence Agent 1.0 — FICTIONAL DATA ONLY\nOpen '+url+'\nMode: '+(scenarioMode?'Multi-day replay':'Operations console')+'\nNo API key required. Press Ctrl+C to stop.');
+   console.log('RCM Intelligence Agent 1.2 — FICTIONAL DATA ONLY\nOpen '+url+'\nMode: '+(scenarioMode?'Multi-day replay':'Operations console')+'\nTransport: '+(browserMode?'Restricted Chromium browser UI':'Local simulator API')+'\nNo API key required. Press Ctrl+C to stop.');
    if(args.includes('--open')){
     const platform=process.platform;const cmd=platform==='win32'?'explorer.exe':platform==='darwin'?'open':'xdg-open';
     try{const child=spawn(cmd,[url],{stdio:'ignore',windowsHide:true,detached:true});child.on('error',()=>console.log('Open the URL manually in your browser.'));child.unref();}catch{console.log('Open the URL manually in your browser.');}
    }
   });
-  let stopping=false;function stop(){if(stopping)return;stopping=true;server.close(()=>console.log('Local simulator stopped.'));server.closeIdleConnections?.();}
+  let stopping=false;function stop(){if(stopping)return;stopping=true;server.close(async()=>{await context?.close();await browser?.close();console.log('Local simulator stopped.');});server.closeIdleConnections?.();}
   process.on('SIGINT',stop);process.on('SIGTERM',stop);
+  }
  }
 }

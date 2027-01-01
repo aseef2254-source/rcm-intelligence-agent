@@ -104,3 +104,7 @@ after collection; mismatches reset partial results and retain the last
 completed queue. Stage guards are rechecked inside the runtime lock before
 review, follow-up or execution. Scenario timestamps are fixed to the selected
 fictional day, so scheduling is intentionally disabled.
+
+
+### Restricted browser transport (v1.2)
+`BrowserExecutionAdapter` uses an isolated Playwright context with service workers disabled and a loopback-only path/method allowlist. It follows visible source links, validates simulation headers, exact routes and visible IDs, reads revision and evidence, and fills a native form with an already-approved operation reference. The server derives the authoritative command from the durable journal, validates source and workspace, and redirects to an independent portal receipt. The execution engine separately reads that receipt and retains uncertainty on failure. The direct HTTP transport remains the dependency-free default. The browser path is not arbitrary-site navigation, a credential store, a production security boundary, a learned policy engine, or a model-directed computer-use system.

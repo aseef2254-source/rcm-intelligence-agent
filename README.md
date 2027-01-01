@@ -1,8 +1,24 @@
 # RCM Intelligence Agent
 
-**Version 1.1.0 — bounded synthetic practice shift**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 1.2.0 — restricted browser-controlled simulator**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Browser-operated mode (v1.2)
+
+The local agent can now operate the fictional billing portal through a fresh Chromium browser, rather than sending direct record/marker API requests. The agent opens the visible worklist, follows record links, reads source evidence and revision, and, only after you approve an eligible single-record proposal, fills and submits the native HTML investigation-marker form. It then reopens the separate receipt page to verify the result. The approval journal and portal ledger remain durable. The form cannot modify claims, patient balances, diagnoses, payments, coverage, or authorization.
+
+On a desktop with Node.js 20+, install the optional browser dependency from its official package registry:
+
+```sh
+npm install --no-save --package-lock=false playwright@1.62.1
+npx playwright install chromium
+npm run start:browser -- --visible
+```
+
+Open http://127.0.0.1:4173 and select **Discover & scan**. On a single-record proposed task, enter a fictional review rationale and select **Approve & record marker**. Verify the receipt in Controlled execution. Omit `--visible` to run the isolated browser headlessly. Add `--scenario` for the multi-day fictional replay (port 4174). Browser mode defaults to separate local runtime files and never uses your signed-in browser profile, client credentials, real EHR or model API. A restricted browser context permits only the original loopback portal paths and native marker form. The browser transport is deterministic, not a general-purpose vision or model-based agent.
+
+The public project also retains the default dependency-free simulator (`npm start`) and the private hosted practice demonstration; the hosted website remains browser-local and does **not** run Chromium automation. Run `npm run verify` for unit and acceptance tests and `npm run test:browser` for both real Chromium suites. A missing local browser executable requires installation; the GitHub Actions browser job installs one separately.
 
 ## Practice shift (v1.1)
 

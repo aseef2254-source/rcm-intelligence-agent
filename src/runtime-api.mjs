@@ -22,10 +22,10 @@ function localOrigin(req){
  if(req.headers.host!=='127.0.0.1:'+port)throw error(403,'Only the local simulator origin is supported');
  return origin;
 }
-export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore}){
+export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore,transport='local-api'}){
  if(!path.startsWith('/runtime/api/'))return false;
  try{
-  const origin=localOrigin(req),status=async()=>{const state=await store.read();return {...summarize(state,now()),schedulerEnabled,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
+  const origin=localOrigin(req),status=async()=>{const state=await store.read();return {...summarize(state,now()),schedulerEnabled,transport,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
   const guard=(!scenario)?undefined:async()=>{const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
   const reviewGuard=(!scenario)?undefined:async()=>{await guard();if((await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}

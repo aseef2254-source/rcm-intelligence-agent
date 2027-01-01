@@ -1,11 +1,37 @@
 import {applyMarker} from './portal-actions.mjs';
-import {operationIdValid} from './execution-contract.mjs';
+import {operationIdValid,commandOf} from './execution-contract.mjs';
 import {recordsForStage,revisionFor} from './scenario.mjs';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const shell=(title,body)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="stylesheet" href="/style.css"></head><body><header><div class="brand"><div class="mark">S</div><div><strong>Synthetic billing portal</strong><small>Fictional account worklists</small></div></div><a class="demo" href="/">Agent console</a></header><main>${body}<p class="foot">Fictional training data only. No real practice, payer, member, patient or claim information.</p></main></body></html>`;
-function result(res,status,content,kind){res.writeHead(status,{'Content-Type':kind+'; charset=utf-8','X-RCM-Simulation':'synthetic-v1','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'"});res.end(content);}
+function result(res,status,content,kind){res.writeHead(status,{'Content-Type':kind+'; charset=utf-8','X-RCM-Simulation':'synthetic-v1','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"});res.end(content);}
 export async function servePortal(req,res,path,{store,portalStore,now,scenarioMode=false}){
  if(!path.startsWith('/portal'))return false;
+ // Native HTML form submission, limited to a matching durable approved intent.
+ const formRoute=/^\/portal\/record\/(SIM-[0-9]{3,6})\/marker$/.exec(path);
+ if(formRoute&&req.method==='POST'){
+  try{
+   const origin='http://127.0.0.1:'+req.socket.localPort;
+   if(req.headers.host!==origin.slice(7)||req.headers.origin!==origin){result(res,403,'Local origin required','text/plain');return true;}
+   if(!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers['content-type']||'')){result(res,415,'HTML form required','text/plain');return true;}
+   let n=0,chunks=[];for await(const chunk of req){n+=chunk.length;if(n>512){result(res,413,'Request too large','text/plain');return true;}chunks.push(chunk);}
+   const fields=new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+   const id=fields.get('operationId');
+   if([...fields.keys()].length!==1||!operationIdValid(id))throw Error('Invalid operation reference');
+   const state=await store.read(),intent=(state.executions||[]).find(j=>j.operationId===id);
+   if(!intent||intent.recordId!==formRoute[1])throw Error('No approved intent for this record');
+   await applyMarker({store,portalStore,command:commandOf(intent),now:now(),scenarioMode});
+   res.writeHead(303,{'Location':'/portal/receipt/'+id,'Cache-Control':'no-store','X-RCM-Simulation':'synthetic-v1'});res.end();
+  }catch{result(res,409,'Marker rejected; inspect the approved intent','text/plain');}return true;
+ }
+ if(path.startsWith('/portal/receipt/')&&req.method==='GET'){
+  const id=path.split('/').at(-1);
+  if(!operationIdValid(id)){result(res,404,'Invalid operation reference','text/plain');return true;}
+  try{
+   const receipt=(await portalStore.read()).portalReceipts?.find(r=>r.operationId===id);
+   const body=receipt?`<h1>Investigation marker receipt</h1><p data-receipt-state>recorded</p><pre data-synthetic-receipt>${esc(JSON.stringify(receipt,null,2))}</pre>`:'<h1>Receipt not found</h1><p data-receipt-state>not_found</p>';
+   result(res,200,shell('Marker receipt',body+'<p><a href="/portal">Back to worklist</a></p>'),'text/html');
+  }catch{result(res,500,'Receipt ledger unavailable','text/plain');}return true;
+ }
  if(path==='/portal/api/markers'&&req.method==='POST'){
   try{
    const origin='http://127.0.0.1:'+req.socket.localPort;
@@ -34,12 +60,12 @@ export async function servePortal(req,res,path,{store,portalStore,now,scenarioMo
   if(path.startsWith('/portal/api/'))result(res,200,JSON.stringify(r),'application/json');
   else {
    let markers;try{markers=((await portalStore.read()).portalReceipts||[]).filter(x=>x.recordId===id&&x.workspace===r.workspace);}catch{result(res,500,'Receipt ledger unavailable','text/plain');return true;}
-   result(res,200,shell(id,`<p><a href="/portal">Back to worklist</a></p><h1>${esc(id)}</h1><section class="panel detail-body"><h2>Record evidence</h2><pre data-synthetic-record>${esc(JSON.stringify(r,null,2))}</pre></section><section class="panel detail-body"><h2>Internal investigation markers</h2><div data-marker-count>${markers.length}</div>${markers.map(m=>`<p data-operation-id="${esc(m.operationId)}">Investigation marker recorded · ${esc(m.recordedAt)}</p>`).join('')}</section>`),'text/html');}
+   result(res,200,shell(id,`<p><a href="/portal">Back to worklist</a></p><h1>${esc(id)}</h1><section class="panel detail-body"><h2>Record evidence</h2><pre data-synthetic-record>${esc(JSON.stringify(r,null,2))}</pre></section><section class="panel detail-body"><h2>Internal investigation markers</h2><div data-marker-count>${markers.length}</div>${markers.map(m=>`<p data-operation-id="${esc(m.operationId)}">Investigation marker recorded · ${esc(m.recordedAt)}</p>`).join('')}</section><section class="panel detail-body"><h2>Record approved investigation marker</h2><p>Only a previously approved fictional operation reference for this record is accepted. No clinical or financial fields change.</p><form data-practice-marker method="post" action="/portal/record/${esc(id)}/marker"><label for="operation-id">Approved operation reference</label><input id="operation-id" name="operationId" type="text" required maxlength="36" autocomplete="off"><button class="secondary" type="submit">Record investigation marker</button></form></section>`),'text/html');}
   return true;
  }
  if(path==='/portal'){
   const rows=records.map(r=>`<tr><td><a data-record-id href="/portal/record/${esc(r.id)}">${esc(r.id)}</a></td><td>${esc(r.workspace)}</td><td>${esc(r.kind)}</td><td>${esc(r.status.replaceAll('_',' '))}</td><td>$${r.balance}</td></tr>`).join('');
-  result(res,200,shell('Synthetic worklist',`<section class="heading"><div><h1>Billing worklist</h1><p>Fictional billing records; only approved internal investigation markers can be added.</p></div></section><section class="panel table-scroll"><table class="portal-table"><thead><tr><th>Record</th><th>Workspace</th><th>Type</th><th>Status</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table></section>`),'text/html');return true;
+  result(res,200,shell('Synthetic worklist',`<section class="heading"><div><h1>Billing worklist</h1><p>Fictional billing records; only approved internal investigation markers can be added.</p><p>Source revision: <span data-source-revision>${esc(revisionFor(stage))}</span></p></div></section><section class="panel table-scroll"><table class="portal-table"><thead><tr><th>Record</th><th>Workspace</th><th>Type</th><th>Status</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table></section>`),'text/html');return true;
  }
  result(res,404,'Not found','text/plain');return true;
 }

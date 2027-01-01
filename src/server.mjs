@@ -10,7 +10,7 @@ import {stageInfo} from './scenario.mjs';
 import {tick} from './runtime.mjs';
 const routes = { '/': ['../web/index.html','text/html'], '/app.mjs':['../web/app.mjs','text/javascript'], '/style.css':['../web/style.css','text/css'], '/src/engine.mjs':['./engine.mjs','text/javascript'], '/src/fixtures.mjs':['./fixtures.mjs','text/javascript'], '/src/discovery.mjs':['./discovery.mjs','text/javascript'] };
 const port=Number(process.env.PORT||4173);
-export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),portalStore=new RuntimeStore(store.path+'.portal.json'),enableScheduler=false,scenarioMode=false,adapterFor=origin=>new HttpPortalAdapter(origin),now=()=>new Date().toISOString()}={}){
+export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),portalStore=new RuntimeStore(store.path+'.portal.json'),enableScheduler=false,scenarioMode=false,adapterFor=origin=>new HttpPortalAdapter(origin),transport='local-api',now=()=>new Date().toISOString()}={}){
  if(scenarioMode&&enableScheduler)throw Error('Scenario replay uses manual scans; scheduler disabled');
  const server=createServer(async (req,res)=>{
   // All surfaces, not merely mutations, are intentionally loopback-only.
@@ -23,7 +23,7 @@ export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE|
    try{scenario=stageInfo((await portalStore.read()).scenarioStage??0);effectiveNow=()=>scenario.date+'T08:00:00.000Z';}
    catch{res.writeHead(500);res.end('Scenario ledger unavailable');return;}
   }
-  if(await serveRuntime(req,res,path,{store,adapterFor,now:effectiveNow,schedulerEnabled:enableScheduler,scenario,portalStore}))return;
+  if(await serveRuntime(req,res,path,{store,adapterFor,now:effectiveNow,schedulerEnabled:enableScheduler,scenario,portalStore,transport}))return;
   if(await servePortal(req,res,path,{store,portalStore,now:effectiveNow,scenarioMode}))return;
   const entry=routes[path];
   if(req.method!=='GET'||!entry){res.writeHead(404);res.end('Not found');return;}

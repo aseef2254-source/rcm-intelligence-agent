@@ -76,3 +76,16 @@ hosting, or production authorization. The optional AI advisory adapter is
 only mock-tested. Do not enter PHI or private client data. HIPAA readiness,
 applicable agreements, authorized integrations and independent security
 assessment are separate future work.
+
+
+## Optional browser-operated simulator (v1.2)
+
+This mode uses a separate Chromium window to work through the original fictional billing portal, not the browser containing your real accounts. Install the optional Playwright dependency and Chromium:
+
+```sh
+npm install --no-save --package-lock=false playwright@1.62.1
+npx playwright install chromium
+npm run start:browser -- --visible
+```
+
+After installing Playwright and Chromium, Windows users can double-click `Start-Browser-Windows.cmd` instead of running the last command. Open the localhost console URL printed in the terminal. Click **Discover & scan**, inspect a fictional single-record task, enter a fictional rationale, then click **Approve & record marker**. The fresh automation browser follows the source link, fills the approved reference, clicks the native form and reopens the receipt independently. The local console shows the verified marker when confirmed. If verification is uncertain, use **Check receipt** before explicitly retrying the same approved marker. No client logins, claim submissions, payment posting or patient data are supported. The hosted demo is separate and does not operate a Chromium browser.

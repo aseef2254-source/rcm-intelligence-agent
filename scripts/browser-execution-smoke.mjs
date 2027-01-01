@@ -1,0 +1,54 @@
+// Real Chromium test of the agent (not merely a browser displaying the console).
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {makeServer} from '../src/server.mjs';
+import {RuntimeStore} from '../src/runtime-store.mjs';
+import {BrowserExecutionAdapter,createRestrictedPage,allowedBrowserRequest} from '../src/browser-execution-adapter.mjs';
+import {HttpPortalAdapter} from '../src/portal-adapter.mjs';
+import {PORTAL_RECORDS} from '../src/portal-data.mjs';
+import {randomUUID} from 'node:crypto';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const dir=await mkdtemp(join(tmpdir(),'rcm-browser-execution-'));
+const store=new RuntimeStore(join(dir,'state.json')),portalStore=new RuntimeStore(join(dir,'portal.json'));
+let adapter,browser,context,consolePage;
+const server=makeServer({store,portalStore,scenarioMode:true,transport:'browser-ui',adapterFor:()=>adapter});
+try{
+ await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok)});
+ const origin='http://127.0.0.1:'+server.address().port;
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{})});
+ const restricted=await createRestrictedPage(browser,origin);context=restricted.context;const page=restricted.page;
+ adapter=new BrowserExecutionAdapter(origin,page);
+ const traffic=[];page.on('request',r=>traffic.push({url:r.url(),method:r.method(),navigation:r.isNavigationRequest()}));
+ consolePage=await browser.newPage();await consolePage.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+ await consolePage.goto(origin);
+ await consolePage.getByText(/Transport: restricted Chromium browser UI/).waitFor();
+ await consolePage.getByRole('button',{name:'Discover & scan'}).click();
+ await consolePage.waitForFunction(()=>document.querySelector('#pending').textContent==='8');
+ assert.equal((await store.read()).lastSourceRevision,'demo-stage-0');
+ assert.equal(traffic.filter(r=>r.navigation&&r.url.includes('/portal/record/')).length,12);
+ assert.equal(traffic.filter(r=>r.method==='POST').length,0);
+ await consolePage.getByRole('button',{name:/Unsubmitted claim: verify filing deadline/}).click();
+ await consolePage.locator('#rationale').fill('Reviewed fictional evidence for browser action.');
+ await consolePage.getByRole('button',{name:'Approve & record marker'}).click();
+ await consolePage.waitForFunction(()=>document.querySelector('#executions').textContent.includes('Verified marker'));
+ const state=await store.read(),j=state.executions[0];assert.equal(j.status,'verified');assert.ok(j.reviewApplied);
+ const writes=traffic.filter(r=>r.method==='POST');assert.equal(writes.length,1);assert.equal(writes[0].url,origin+'/portal/record/SIM-101/marker');assert.ok(writes[0].navigation);
+ assert.ok(traffic.filter(r=>r.url===origin+'/portal/receipt/'+j.operationId&&r.method==='GET').length>=3,'preflight, redirect and independent receipt reopen');
+ assert.equal((await portalStore.read()).portalReceipts.length,1);
+ assert.deepEqual(await new HttpPortalAdapter(origin).readRecord('SIM-101'),PORTAL_RECORDS[0]);
+ assert.equal(await adapter.readReceipt(randomUUID()),null);
+ assert.equal((await adapter.readReceipt(j.operationId)).operationId,j.operationId);
+ assert.ok(traffic.filter(r=>r.navigation||r.method==='POST').every(r=>allowedBrowserRequest(origin,r.url,r.method)),JSON.stringify(traffic.filter(r=>(r.navigation||r.method==='POST')&&!allowedBrowserRequest(origin,r.url,r.method))));
+ // The next stage is scanned through the browser and existing receipt retained.
+ await consolePage.getByRole('button',{name:'Advance workday'}).click();
+ await consolePage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Previous worklist is stale'));
+ await consolePage.getByRole('button',{name:'Discover & scan'}).click();
+ await consolePage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Current stage scanned')&&document.querySelector('#queue').textContent.includes('SIM-113'));
+ assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
+ assert.equal((await portalStore.read()).portalReceipts.length,1);
+ assert.equal(traffic.filter(r=>r.method==='POST').length,1);
+ console.log('Real Chromium browser-only source navigation, native approved form submission, separate receipt re-open, unchanged claim and next-stage scan passed.');
+}finally{await consolePage?.close();await context?.close();await browser?.close();if(server.listening)await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});}
