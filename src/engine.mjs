@@ -6,7 +6,7 @@ export const TYPES = Object.freeze({
   rejection: { base: 65, action: 'Investigate rejection, validate required fields and prepare a correction for review.' },
   denial: { base: 55, action: 'Review remittance, payer policy and documentation; propose appeal or correction for review.' },
   missing_documentation: { base: 60, action: 'Confirm missing documentation and prepare a provider follow-up.' },
-  systemic_issue: { base: 80, action: 'Investigate shared root cause and propose a preventive configuration change.' },
+  systemic_issue: { base: 85, action: 'Investigate shared root cause and propose a preventive configuration change.' },
   eligibility: { base: 45, action: 'Verify coverage and benefits before the appointment; flag uncertainties.' },
   reconciliation: { base: 40, action: 'Compare simulated payment references and flag discrepancies; do not post.' },
   ar_followup: { base: 30, action: 'Review simulated claim history and identify the next payer follow-up.' }
@@ -38,7 +38,7 @@ export function prioritize(task, today) {
   if (amount) reasons.push('Illustrative exposure: $' + amount.toLocaleString('en-US'));
   if (affected > 1) { score += Math.min(25, affected * 2); reasons.push(affected + ' affected items; investigate common cause'); }
   if (task.blocked) reasons.push('Dependency unresolved; escalate or obtain missing evidence');
-  const critical = days !== null && days <= 2 && ['authorization','timely_filing','eligibility','denial'].includes(task.type);
+  const critical = days !== null && days <= 2 && ['authorization','timely_filing','eligibility','denial','rejection','systemic_issue','missing_documentation'].includes(task.type);
   const priority = critical ? 'P0' : score >= 90 ? 'P1' : score >= 60 ? 'P2' : 'P3';
   return { ...task, exposure: amount, affected, score, priority, days, reasons, recommendation: type.action,
     requiresApproval: true, evidenceStatus: 'synthetic only — payer rule unverified' };
@@ -61,7 +61,7 @@ function record(state, event, task, actor, note, at) {
 }
 export function propose(state, id, today, at = new Date().toISOString()) {
   const task = state.tasks.find(t=>t.id===id);
-  if (!task || task.status === 'reviewed' || task.status === 'proposed') throw new Error('Task unavailable or already proposed');
+  if (!task || task.blocked || task.status === 'reviewed' || task.status === 'proposed') throw new Error('Task unavailable, blocked, or already proposed');
   const p = prioritize(task,today);
   const next = { ...state, tasks: state.tasks.map(t=>t.id===id?{...t,status:'proposed',proposal:p.recommendation}:t) };
   return record(next, 'proposal_created', task, 'rule-engine', p.recommendation, at);
