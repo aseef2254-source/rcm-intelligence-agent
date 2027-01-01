@@ -60,3 +60,10 @@ change claims or send messages. Local origin is not authentication; this is not
 production authorization. Uncertain writes require receipt verification before
 retrying the same operation ID. No automatic rollback or live-system adapter is
 provided. Preserve both runtime and portal files; do not publish either.
+
+The v0.8 practice lab only serves fixed fictional examples through a read-only
+endpoint. The evaluator accepts structured synthetic inputs, not arbitrary
+text or uploaded claim files. Scope checks prevent a different practice,
+service, product or future observation from being treated as applicable
+evidence. This is not a tenant isolation system, payer verification service,
+clinical-documentation validator or release-to-bill control.

@@ -41,6 +41,11 @@ try{
  await page.getByRole('button',{name:'Update reminder'}).click();
  await page.waitForFunction(()=>document.querySelector('#queue').textContent.includes('2027-01-04'));
  await page.reload();await page.waitForFunction(()=>document.querySelector('#queue').textContent.includes('2027-01-04'));
+ await page.locator('#lab-workflow').selectOption('reconciliation');
+ await page.locator('#lab-case').selectOption('LAB-023');
+ await page.waitForFunction(()=>document.querySelector('#lab-result').textContent.includes('Multiple ledger candidates'));
+ await page.getByText('Inspect fictional evidence (3 records)',{exact:true}).click();
+ await page.getByText('EVD-023-03 · ledger · cited',{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);console.log('Real browser scan, review, persistence, workspace filter and mobile overflow passed.');

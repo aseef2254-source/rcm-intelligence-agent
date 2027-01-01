@@ -54,6 +54,7 @@ function render(){
   if(t.evidence?.length){b.append(el('h4','Source records'));const links=el('div',null,'source-links');for(const e of t.evidence){const a=el('a',e.recordId);a.href='/portal/record/'+encodeURIComponent(e.recordId);links.append(a);}b.append(links);}
   b.append(el('h4','Proposed next action'),el('div',t.recommendation,'callout'),el('p','Evidence: '+t.evidenceStatus,'meta'));
   if(t.brief){b.append(el('h4','Root-cause hypothesis'),el('p',t.brief.hypothesis));const findings=el('div',null,'brief-facts');for(const fact of t.brief.sourceFacts){const row=el('div',null,'brief-fact');row.append(el('strong',fact.recordId));const ul=el('ul');for(const obs of fact.observations)ul.append(el('li',obs.name+': '+String(obs.value).replaceAll('_',' ')));row.append(ul);findings.append(row);}b.append(el('h4','Observed source facts'),findings,el('h4','Investigation checklist'));const steps=el('ol');for(const step of t.brief.investigate)steps.append(el('li',step));b.append(steps,el('h4','Prevent recurrence'),el('div',t.brief.prevention.join(' '),'callout'),el('h4','Payer policy — unverified'),el('p',t.brief.policy.message),el('p','Missing scope: '+t.brief.policy.missingScope.join(', '),'meta'));}
+  if(t.practiceExample){const x=t.practiceExample;b.append(el('h4','Related practice example'),el('p',x.title+' — '+x.assessment.finding,'callout'),el('p',x.qualification,'meta'),button('Open practice case','secondary',()=>{ $('lab-workflow').value=x.input.workflow;renderLabOptions(x.input.id);$('lab-result').scrollIntoView({block:'center'});}));}
   if(t.memory){
    const m=t.memory;b.append(el('h4','Task memory'),el('p',m.proposalCount+' proposal(s) · '+m.historyCount+' recorded events','meta'));
    if(m.lastReview)b.append(el('p',(m.lastReview.priorEvidence?'Historical review — earlier evidence: ':'Last review: ')+m.lastReview.note,'callout'));
@@ -103,4 +104,21 @@ async function loadSources(){try{const result=await request('sources');$('source
 $('report-date').value=new Date().toISOString().slice(0,10);
 $('report-refresh').addEventListener('click',loadReport);$('report-date').addEventListener('change',loadReport);
 $('report-export').addEventListener('click',()=>{if(!report)return;const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='synthetic-rcm-operations-'+report.date+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
-setButtons();refresh();loadSources();loadReport();setInterval(()=>refresh(true),2500);
+let labCases=[];
+function renderLabOptions(preferred){
+ const workflow=$('lab-workflow').value,options=labCases.filter(c=>!workflow||c.input.workflow===workflow);$('lab-case').replaceChildren();
+ for(const c of options){const o=el('option',c.input.id+' · '+c.title);o.value=c.input.id;$('lab-case').append(o)}
+ if(preferred&&options.some(c=>c.input.id===preferred))$('lab-case').value=preferred;renderLab();
+}
+function renderLab(){
+ const c=labCases.find(x=>x.input.id===$('lab-case').value),out=$('lab-result');out.replaceChildren();out.className='detail-body';
+ if(!c){out.append(el('p','No practice case selected.','empty'));return;}
+ const a=c.assessment;out.append(el('h3',c.title),el('p',c.input.context.workspace+' · service date '+c.input.context.serviceDate+' · observed as of '+c.input.asOf,'meta'),el('h4','Assessment'),el('div',a.finding,'callout'),el('h4','Recommended next step'),el('p',a.nextAction),el('p','Policy unverified · human review required · execution disabled','meta'));
+ if(a.missing.length)out.append(el('p','Missing: '+a.missing.join(', ')));
+ const details=el('details');details.append(el('summary','Inspect fictional evidence ('+c.input.sources.length+' records)'));
+ for(const s of c.input.sources){const used=a.evidenceIds.includes(s.id);const d=el('div',null,'brief-fact');d.append(el('strong',s.id+' · '+s.kind.replaceAll('_',' ')+(used?' · cited':'')),el('p',s.context.workspace+' · '+s.context.product+' · '+s.context.serviceDate+' · observed '+s.observedOn,'meta'));const facts=el('ul');for(const [key,value] of Object.entries(s.facts))facts.append(el('li',key+': '+(value===null?'unknown':String(value))));d.append(facts);details.append(d);}
+ out.append(details,el('p',a.qualification,'meta'));
+}
+async function loadLab(){try{const data=await request('lab');labCases=data.cases;renderLabOptions();}catch{$('lab-result').textContent='Practice lab unavailable.'}}
+$('lab-workflow').addEventListener('change',()=>renderLabOptions());$('lab-case').addEventListener('change',renderLab);
+setButtons();refresh();loadSources();loadReport();loadLab();setInterval(()=>refresh(true),2500);

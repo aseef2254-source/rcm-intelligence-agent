@@ -1,3 +1,4 @@
+import {labResults} from './workflow-cases.mjs';
 import {configureSchedule,tick,retryFailed,reviewPersisted,reschedulePersisted} from './runtime.mjs';
 import {executeApproved,recoverExecution} from './execution.mjs';
 import {operationIdValid} from './execution-contract.mjs';
@@ -25,6 +26,7 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
  try{
   const origin=localOrigin(req),status=async()=>({...summarize(await store.read(),now()),schedulerEnabled});
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
+  if(req.method==='GET'&&path==='/runtime/api/lab'){json(res,200,{qualification:'Fictional practice cases only. No live data, payer-rule verification or execution.',cases:labResults()});return true;}
   if(req.method==='GET'&&path==='/runtime/api/sources'){json(res,200,{scope:'Directory only — not a policy decision',sources:PRIMARY_SOURCES});return true;}
   if(req.method==='GET'&&path==='/runtime/api/report'){
    const params=new URL(req.url,origin).searchParams,date=params.get('date')||now().slice(0,10),workspace=params.get('workspace')||'';

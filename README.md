@@ -184,3 +184,33 @@ The browser-reading adapter itself remains read-only. There is no live billing
 system connection, patient data, claim submission, payer communication, payment
 posting, or autonomous clinical/financial action. Keep both local state files
 together for recovery; neither should be committed or used for production data.
+
+## Version 0.8.0 — evidence-based RCM practice lab
+
+Open **RCM practice lab** in the console and select a workflow and a case.
+The 24 fictional cases cover six workflows (four examples each):
+
+| Workflow | Investigations |
+|---|---|
+| Insurance verification | active response, inactive service date, unknown network, wrong product |
+| Rejections | matching missing field, discrepancy, clearinghouse acceptance without payer receipt, missing acknowledgement |
+| Denials | matching authorization evidence, service mismatch, missing remittance, contradictory authorization responses |
+| AR follow-up | wait for response, due follow-up, unknown payer receipt, payment reported |
+| Documentation | signature missing, diagnosis unknown, fields present, different practice |
+| Payment reconciliation | exact-reference/amount candidate, cent-level mismatch, duplicate candidates, unmatched reference |
+
+Assessments are deterministic and derive from structured fictional evidence,
+not the case ID or an embedded expected answer. The evaluator checks explicit
+workspace, product, service, record and date scope, requires known evidence
+types, rejects malformed or non-fictional schema inputs, distinguishes missing
+and conflicting evidence, and cites the records used. Exact amount comparisons
+use integer cents; a matching candidate does not imply posting or receipt of
+funds. Read the investigation result and inspect the source facts in the lab.
+
+Six unchanged worklist fixtures link to a **separate** related practice case;
+the examples are not additional evidence for the operational task. A changed
+source fingerprint removes the link. The lab API is read-only and cannot
+modify a claim, operational task or policy. No real payer policies or provider
+contracts are encoded. This is a scenario regression suite, not measured
+real-world billing accuracy or a trained model. The tests include altered
+evidence and scope conflicts as well as the 24 named cases.

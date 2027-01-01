@@ -80,3 +80,14 @@ unknown outcomes are persisted and recovered manually, not by scheduled scans.
 Current proposed evidence is rechecked before recording a marker and before
 applying review; historical receipts do not approve later evidence. The two
 local files are separate durability boundaries, not a distributed transaction.
+
+### Evidence practice lab (v0.8)
+
+A separate, read-only scenario evaluator validates typed synthetic case
+envelopes and evidence kinds, then evaluates six workflow families. It returns
+a structured result code, cited source IDs, missing evidence, investigative next
+step and mandatory-review/no-execution qualification. Case titles and inputs
+are defined separately from the test expectations. The practice lab does not
+modify persistent task, follow-up, execution or portal ledgers. Example links
+in the task detail are gated by the original fixture fingerprint and are
+explicitly labeled as distinct fictional cases, not supplemental evidence.

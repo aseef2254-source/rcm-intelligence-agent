@@ -101,3 +101,10 @@ test('follow-up API persists reschedule with rationale, rejects stale token and 
  const report=await (await app.get('report?date=2027-01-01')).json();
  assert.equal(report.activity.followupsScheduled,1);assert.equal(report.activity.followupsRescheduled,1);
 });
+test('practice lab is read-only and does not add evidence or modify the operational queue',async t=>{
+ const {start}=await local(t);const app=await start();
+ const before=await (await app.post('scan')).json();const lab=await (await app.get('lab')).json();
+ assert.equal(lab.cases.length,24);assert.equal(new Set(lab.cases.map(c=>c.input.workflow)).size,6);
+ const after=await (await app.get('status')).json();assert.deepEqual(after.audit,before.audit);assert.equal(after.queue.filter(x=>x.practiceExample).length,6);
+ assert.equal((await app.post('lab',{})).status,404);
+});
