@@ -1,3 +1,4 @@
+import {adaptiveCases,runAdaptiveCase} from './adaptive-workflow.mjs';
 import {validStrategy,validCapacity} from './operations-manager.mjs';
 import {validFeedback} from './experience-memory.mjs';
 import {runDailyWork,validWorkspace} from './daily-workload.mjs';
@@ -34,6 +35,12 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   const reviewGuard=(!scenario)?undefined:async()=>{await guard();if((await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
   if(req.method==='GET'&&path==='/runtime/api/lab'){json(res,200,{qualification:'Fictional practice cases only. No live data, payer-rule verification or execution.',cases:labResults()});return true;}
+  if(req.method==='GET'&&path==='/runtime/api/adaptive-cases'){json(res,200,{cases:adaptiveCases()});return true;}
+  if(req.method==='GET'&&path==='/runtime/api/adaptive-case'){
+   const params=new URL(req.url,origin).searchParams;
+   if([...params.keys()].some(k=>!['id','limit'].includes(k))||params.getAll('id').length!==1||params.getAll('limit').length>1)throw error(400,'Invalid fictional case parameters');
+   try{json(res,200,runAdaptiveCase(params.get('id'),params.has('limit')?Number(params.get('limit')):6));}catch(e){if(/Invalid source budget|Unknown fictional case/.test(e.message))throw error(400,e.message);throw e;}return true;
+  }
   if(req.method==='GET'&&path==='/runtime/api/sources'){json(res,200,{scope:'Directory only — not a policy decision',sources:PRIMARY_SOURCES});return true;}
   if(req.method==='GET'&&path==='/runtime/api/report'){
    const params=new URL(req.url,origin).searchParams,date=params.get('date')||now().slice(0,10),workspace=params.get('workspace')||'';

@@ -41,7 +41,7 @@ export function buildOperationsPlan(state,day,{workspace='',limit=12,sourceStale
  for(const t of rank(state.work.tasks,day,workspace||undefined)){
   const p=decisionPlan(state,t,day);
   let lane,owner='Supervisor',reason=p.reason;
-  if(p.status==='unavailable')return {...base,status:'unavailable',reason:'Task evidence could not be verified.'};
+  if(['unavailable','source_hold'].includes(p.status))return {...base,status:'unavailable',reason:'Task evidence could not be verified.'};
   if(p.status==='receipt_hold')lane='receipt_hold';
   else if(p.status==='quality_hold')lane='quality_hold';
   else if(p.status==='waiting'){lane=p.preferred==='escalate_supervisor'?'escalation':'waiting';owner=lane==='waiting'?'Evidence follow-up coordinator':'Supervisor';}

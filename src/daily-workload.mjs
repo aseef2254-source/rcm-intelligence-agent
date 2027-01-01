@@ -1,3 +1,4 @@
+import {adaptiveGuidance} from './adaptive-workflow.mjs';
 import {buildOperationsPlan,validStrategy,validCapacity} from './operations-manager.mjs';
 import {preventiveReport} from './preventive-intelligence.mjs';
 import {decisionPlan} from './decision-intelligence.mjs';
@@ -62,6 +63,7 @@ export async function runDailyWork({store,adapter,now=new Date().toISOString(),f
     }
    }catch{stopped=true;row={...row,outcome:'failed',quality:currentQuality(state,task).status,next:'Source or investigation could not be verified; refresh before continuing.'};}
    row={...row,...(allocation.has(task.id)?{assignment:allocation.get(task.id)}:{}),decisionPlan:decisionPlan(state,task,now.slice(0,10),{sourceStale:['failed','not_processed'].includes(row.outcome)})};
+   row={...row,adaptiveGuidance:adaptiveGuidance(task,row.decisionPlan)};
    report={...report,rows:[...report.rows,row],counts:counts([...report.rows,row])};
    await persist();
   }

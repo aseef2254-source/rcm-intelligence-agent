@@ -44,6 +44,18 @@ try{
  await page.locator('#lab-workflow').selectOption('reconciliation');
  await page.locator('#lab-case').selectOption('LAB-023');
  await page.waitForFunction(()=>document.querySelector('#lab-result').textContent.includes('Multiple ledger candidates'));
+ await page.locator('#adaptive-case').selectOption('LAB-101');
+ await page.locator('#adaptive-limit').selectOption('3');
+ await page.getByRole('button',{name:'Run adaptive investigation'}).click();
+ await page.locator('#adaptive-result').getByText(/budget exhausted/).waitFor();
+ await page.locator('#adaptive-limit').selectOption('6');
+ await page.getByRole('button',{name:'Run adaptive investigation'}).click();
+ await page.locator('#adaptive-result').getByText(/review ready/).waitFor();
+ await page.locator('#adaptive-result').getByText(/Switch to reconciliation/).waitFor();
+ await page.locator('#adaptive-case').selectOption('LAB-105');
+ await page.getByRole('button',{name:'Run adaptive investigation'}).click();
+ await page.locator('#adaptive-result').getByText(/supervisor handoff/).waitFor();
+
  await page.getByText('Inspect fictional evidence (3 records)',{exact:true}).click();
  await page.getByText('EVD-023-03 · ledger · cited',{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:844});

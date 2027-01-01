@@ -1,8 +1,12 @@
 # RCM Intelligence Agent
 
-**Version 1.9.0 — managed portfolio operations**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 2.0.0 — adaptive investigation rehearsal**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Adaptive investigation (v2.0)
+
+The adaptive lab contains 30 fictional cases, including six unfamiliar or chained scenarios. The bounded offline engine requests missing source types, reassesses after every response, changes from rejection to payer-status investigation and from reported payment to reconciliation when supported, and stops on scope conflicts, missing records, duplicate candidates, unknown workflows or exhausted request budget. The trace explains each request and handoff. Current queue details and exported reports also expose task-specific evidence strategy derived from verified fictional decision plans. The lab has no connection to the active worklist, external portal, or paid model. It does not execute claims, establish payer policy, learn unrestricted workflows or certify HIPAA readiness.
 
 ## Operations manager (v1.9)
 

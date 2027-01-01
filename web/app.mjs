@@ -61,6 +61,7 @@ function render(){
   b.append(el('h4','Proposed next action'),el('div',t.recommendation,'callout'),el('p','Evidence: '+t.evidenceStatus,'meta'));
   if(t.brief){b.append(el('h4','Root-cause hypothesis'),el('p',t.brief.hypothesis));const findings=el('div',null,'brief-facts');for(const fact of t.brief.sourceFacts){const row=el('div',null,'brief-fact');row.append(el('strong',fact.recordId));const ul=el('ul');for(const obs of fact.observations)ul.append(el('li',obs.name+': '+String(obs.value).replaceAll('_',' ')));row.append(ul);findings.append(row);}b.append(el('h4','Observed source facts'),findings,el('h4','Investigation checklist'));const steps=el('ol');for(const step of t.brief.investigate)steps.append(el('li',step));b.append(steps,el('h4','Prevent recurrence'),el('div',t.brief.prevention.join(' '),'callout'),el('h4','Payer policy — unverified'),el('p',t.brief.policy.message),el('p','Missing scope: '+t.brief.policy.missingScope.join(', '),'meta'));}
   if(t.decisionPlan)renderDecisionPlan(b,t.decisionPlan);
+  if(t.adaptiveGuidance){const a=t.adaptiveGuidance,d=el('details');d.append(el('summary','Adaptive evidence strategy'),el('p',a.next),el('p',a.status.replaceAll('_',' '),'meta'));if(a.evidenceNeeded.length){const list=el('ul');for(const e of a.evidenceNeeded)list.append(el('li',e));d.append(list);}if(a.ifConflict)d.append(el('p',a.ifConflict,'callout'));d.append(el('p',a.qualification,'meta'));b.append(d);}
   if(t.practiceExample){const x=t.practiceExample;b.append(el('h4','Related practice example'),el('p',x.title+' — '+x.assessment.finding,'callout'),el('p',x.qualification,'meta'),button('Open practice case','secondary',()=>{ $('lab-workflow').value=x.input.workflow;renderLabOptions(x.input.id);$('lab-result').scrollIntoView({block:'center'});}));}
   if(t.memory){
    const m=t.memory;b.append(el('h4','Task memory'),el('p',m.proposalCount+' proposal(s) · '+m.historyCount+' recorded events','meta'));
@@ -217,4 +218,25 @@ function renderLab(){
 }
 async function loadLab(){try{const data=await request('lab');labCases=data.cases;renderLabOptions();}catch{$('lab-result').textContent='Practice lab unavailable.'}}
 $('lab-workflow').addEventListener('change',()=>renderLabOptions());$('lab-case').addEventListener('change',renderLab);
-setButtons();refresh();loadSources();loadReport();loadLab();setInterval(()=>refresh(true),2500);
+let adaptiveGeneration=0;
+async function loadAdaptiveCases(){
+ try{const data=await request('adaptive-cases'),select=$('adaptive-case');select.replaceChildren();
+ for(const c of data.cases){const option=el('option',c.id+' · '+c.title);option.value=c.id;select.append(option);}
+ select.value='LAB-101';$('adaptive-run').disabled=false;
+ }catch{$('adaptive-result').textContent='Adaptive cases unavailable.';}
+}
+function clearAdaptive(){adaptiveGeneration++;$('adaptive-result').replaceChildren();$('adaptive-run').disabled=false;}
+$('adaptive-case').addEventListener('change',clearAdaptive);$('adaptive-limit').addEventListener('change',clearAdaptive);
+$('adaptive-run').addEventListener('click',async()=>{
+ const seq=++adaptiveGeneration,box=$('adaptive-result');$('adaptive-run').disabled=true;box.replaceChildren(el('p','Investigating fictional source evidence…','meta'));
+ try{const result=await request('adaptive-case?'+new URLSearchParams({id:$('adaptive-case').value,limit:$('adaptive-limit').value}));if(seq!==adaptiveGeneration)return;
+ box.replaceChildren(el('h3',result.title),el('p',result.status.replaceAll('_',' ')+' · '+result.requests+' of '+result.limit+' simulated requests','callout'));
+ if(result.assessment)box.append(el('p',result.assessment.finding));
+ box.append(el('h4','Next step'),el('p',result.next),el('p','Owner: '+result.owner,'meta'));
+ const trace=el('ol');
+ for(const step of result.trace){let label;if(step.type==='request')label='Request '+step.kind.replaceAll('_',' ')+' — '+step.result+(step.evidenceIds.length?' ('+step.evidenceIds.join(', ')+')':'');else if(step.type==='workflow')label='Assess '+step.workflow.replaceAll('_',' ');else if(step.type==='replan')label='Switch to '+step.to.replaceAll('_',' ')+' — '+step.reason;else label='Assessment: '+step.code.replaceAll('_',' ')+(step.missing.length?' · missing '+step.missing.join(', '):'');trace.append(el('li',label));}
+ box.append(el('h4','Investigation trace'),trace,el('p',result.qualification,'meta'));
+ }catch(e){if(seq===adaptiveGeneration)box.textContent=e.message;}
+ finally{if(seq===adaptiveGeneration)$('adaptive-run').disabled=false;}
+});
+setButtons();refresh();loadSources();loadReport();loadLab();loadAdaptiveCases();setInterval(()=>refresh(true),2500);
