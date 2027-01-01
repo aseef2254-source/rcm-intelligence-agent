@@ -89,3 +89,10 @@ npm run start:browser -- --visible
 ```
 
 After installing Playwright and Chromium, Windows users can double-click `Start-Browser-Windows.cmd` instead of running the last command. Open the localhost console URL printed in the terminal. Click **Discover & scan**, inspect a fictional single-record task, enter a fictional rationale, then click **Approve & record marker**. The fresh automation browser follows the source link, fills the approved reference, clicks the native form and reopens the receipt independently. The local console shows the verified marker when confirmed. If verification is uncertain, use **Check receipt** before explicitly retrying the same approved marker. No client logins, claim submissions, payment posting or patient data are supported. The hosted demo is separate and does not operate a Chromium browser.
+
+
+## Advisory investigation (v1.3)
+
+You can use this without a paid model. After scanning, select a proposed or blocked task and click **Run investigation rehearsal**. A step list shows which source records were reopened, the advisory action or escalation, evidence IDs and remaining uncertainty. Approve an internal investigation marker separately if appropriate. The rehearsal never takes actions for you. Repeating the same current investigation reuses its trace.
+
+An optional, explicitly billable GPT-6.2 Sol mode is available for synthetic fixtures only. Securely configure `OPENAI_API_KEY` and `ENABLE_PAID_AI=yes` in your desktop environment, then launch `npm run start:browser -- --ai --visible`. The button says **Run model investigation (billable)**. It does not run until clicked and will use at most twelve requests in one server session. Live model execution has not been verified; mocked model and real browser transport tests exercise the integration separately. There is no real payer or client access.

@@ -1,15 +1,16 @@
+import {investigationToken} from './reasoning-agent.mjs';
 import {linkedExample} from './workflow-cases.mjs';
 import {canExecute} from './execution-contract.mjs';
 import {rank} from './engine.mjs';
 import {decisionBrief} from './knowledge.mjs';
 import {taskMemory} from './followup.mjs';
 const elapsed=(a,b)=>Date.parse(a)-Date.parse(b);
-export function summarize(state,now=new Date().toISOString()){
+export function summarize(state,now=new Date().toISOString(),advisoryMode='rehearsal'){
  const today=now.slice(0,10),queue=rank(state.work.tasks,today);
  const proposalIds=new Map();
  for(const e of state.work.audit)if(e.event==='proposal_created')proposalIds.set(e.taskId,e.id);
  const executions=state.executions||[];
- const workQueue=queue.map(t=>({...t,canExecute:canExecute(t)&&!executions.some(j=>j.taskId===t.id&&j.status!=='verified'),executionPending:executions.some(j=>j.taskId===t.id&&j.status!=='verified'),brief:decisionBrief(t),practiceExample:linkedExample(t),memory:taskMemory(t,state.work.audit,today),reviewToken:t.status==='proposed'?proposalIds.get(t.id)??null:null}));
+ const workQueue=queue.map(t=>{const token=investigationToken(t,state.work.audit);const advisory=token?state.work.audit.findLast(e=>e.event==='advisory_investigation'&&e.taskId===t.id&&e.advisory?.token===token&&e.advisory.revision===state.lastSourceRevision&&e.advisory.mode===advisoryMode)?.advisory??null:null;return {...t,investigationToken:token,advisory,canExecute:canExecute(t)&&!executions.some(j=>j.taskId===t.id&&j.status!=='verified'),executionPending:executions.some(j=>j.taskId===t.id&&j.status!=='verified'),brief:decisionBrief(t),practiceExample:linkedExample(t),memory:taskMemory(t,state.work.audit,today),reviewToken:t.status==='proposed'?proposalIds.get(t.id)??null:null}});
  const alerts=[];
  for(const t of workQueue){
   if(t.priority==='P0')alerts.push({id:'deadline:'+t.id,severity:'critical',title:t.days<0?'Deadline passed — verify recovery options':'Urgent source deadline',taskId:t.id,workspace:t.workspace,message:t.title});

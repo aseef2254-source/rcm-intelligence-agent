@@ -1,3 +1,4 @@
+import {investigatePersisted,rehearsalTransport} from './reasoning-agent.mjs';
 import {advanceScenario,revisionFor} from './scenario.mjs';
 import {labResults} from './workflow-cases.mjs';
 import {configureSchedule,tick,retryFailed,reviewPersisted,reschedulePersisted} from './runtime.mjs';
@@ -22,10 +23,10 @@ function localOrigin(req){
  if(req.headers.host!=='127.0.0.1:'+port)throw error(403,'Only the local simulator origin is supported');
  return origin;
 }
-export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore,transport='local-api'}){
+export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore,transport='local-api',advisoryMode='rehearsal',advisoryTransport=rehearsalTransport}){
  if(!path.startsWith('/runtime/api/'))return false;
  try{
-  const origin=localOrigin(req),status=async()=>{const state=await store.read();return {...summarize(state,now()),schedulerEnabled,transport,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
+  const origin=localOrigin(req),status=async()=>{const state=await store.read();return {...summarize(state,now(),advisoryMode),schedulerEnabled,transport,advisoryMode,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
   const guard=(!scenario)?undefined:async()=>{const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
   const reviewGuard=(!scenario)?undefined:async()=>{await guard();if((await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
@@ -45,9 +46,14 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    if(!Number.isSafeInteger(data.stage))throw error(400,'Current stage required');
    try{scenario=await advanceScenario({store,portalStore,expectedStage:data.stage});}catch(e){throw error(409,e.message);}
    now=()=>scenario.date+'T08:00:00.000Z';kind='scenario_advanced';
-  }else if(scenario&&['/runtime/api/review','/runtime/api/execute','/runtime/api/followup'].includes(path)&&(await store.read()).lastSourceRevision!==scenario.revision){throw error(409,'Scan the current scenario stage before reviewing or executing');
+  }else if(scenario&&['/runtime/api/review','/runtime/api/execute','/runtime/api/followup','/runtime/api/investigate'].includes(path)&&(await store.read()).lastSourceRevision!==scenario.revision){throw error(409,'Scan the current scenario stage before reviewing or executing');
   }else if(path==='/runtime/api/scan'){
    fields(data,[]);const result=await tick({store,adapter:adapterFor(origin),now:now(),force:true,guard});kind=result.kind;
+  }else if(path==='/runtime/api/investigate'){
+   fields(data,['id','investigationToken']);
+   if(typeof data.id!=='string'||!Number.isSafeInteger(data.investigationToken))throw error(400,'Task and current investigation token required');
+   try{const result=await investigatePersisted({store,adapter:adapterFor(origin),id:data.id,token:data.investigationToken,now:now(),transport:advisoryTransport,mode:advisoryMode,guard:reviewGuard});kind=result.kind;}
+   catch(e){throw error(409,/stale|active scan|receipt/i.test(e.message)?'Investigation source or task is no longer current; refresh and check evidence.':'Investigation did not produce a verified advisory result; no action was executed.');}
   }else if(path==='/runtime/api/review'){
    fields(data,['id','decision','note','reviewToken']);
    if(typeof data.id!=='string'||!['approve','return'].includes(data.decision)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500||!Number.isSafeInteger(data.reviewToken))throw error(400,'Task, review token, decision and synthetic rationale required');

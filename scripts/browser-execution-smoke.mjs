@@ -31,6 +31,12 @@ try{
  assert.equal(traffic.filter(r=>r.navigation&&r.url.includes('/portal/record/')).length,12);
  assert.equal(traffic.filter(r=>r.method==='POST').length,0);
  await consolePage.getByRole('button',{name:/Unsubmitted claim: verify filing deadline/}).click();
+ await consolePage.getByRole('button',{name:'Run investigation rehearsal'}).click();
+ await consolePage.getByText('Offline rehearsal · recommend · verify filing deadline',{exact:true}).waitFor();
+ assert.equal(traffic.filter(r=>r.method==='POST').length,0);
+ assert.ok(traffic.filter(r=>r.navigation&&r.url===origin+'/portal/record/SIM-101').length>=2);
+ const advisory=(await store.read()).work.audit.findLast(e=>e.event==='advisory_investigation');
+ assert.equal(advisory.advisory.execution,'disabled');
  await consolePage.locator('#rationale').fill('Reviewed fictional evidence for browser action.');
  await consolePage.getByRole('button',{name:'Approve & record marker'}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#executions').textContent.includes('Verified marker'));

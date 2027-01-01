@@ -1,8 +1,16 @@
 # RCM Intelligence Agent
 
-**Version 1.2.0 — restricted browser-controlled simulator**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 1.3.0 — bounded advisory investigation agent**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Advisory investigation (v1.3)
+
+In the local Operations console, scan the current fictional workday, select a proposed or blocked task, and select **Run investigation rehearsal**. The agent reopens each required source record, validates the entire record against the exact shipped scenario fixture, chooses an allowed investigative recommendation (or escalates a blocked dependency), and records a structured advisory trace. It does not mark the task reviewed or issue any write. The deterministic priority score remains authoritative; the decision transport chooses a bounded record-visit order and investigative action. The trace is tied to the current source revision, task token and advisory mode so old evidence cannot silently be reused. The offline rehearsal is deterministic, not a generative AI.
+
+Optional model mode: with an OpenAI API key configured securely in your local environment, explicitly set `ENABLE_PAID_AI=yes` and launch `npm run start:browser -- --ai --visible`. Click **Run model investigation (billable)** on a task to request model-guided read-only investigation instead of rehearsal. It uses the Responses API, GPT-6.2 Sol, strict structured output and local decision validation. Maximum six requests per investigation (at most five fictional record visits plus one decision); maximum 12 paid requests per server session, including failed requests. There is no background model use, blind retry or automatic fallback. Do not put any keys or credentials in source control, browser storage, forms or chat. Model calls accept only exact built-in scenario records; do not enter actual patient or practice data. Model transport was tested with mocked responses; no paid request or live-model accuracy test has been performed.
+
+API references: [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) and [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol). Structured output limits the shape of a completed response; local validation still rejects unsafe or incomplete decisions. This is not general-purpose computer use, payer-policy verification, HIPAA compliance or permission to take actions on any live account.
 
 ## Browser-operated mode (v1.2)
 

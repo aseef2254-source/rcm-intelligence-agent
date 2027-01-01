@@ -10,7 +10,7 @@ function button(label,cls,fn){const b=el('button',label,cls);b.addEventListener(
 async function request(path,payload){const r=await fetch('/runtime/api/'+path,payload===undefined?{method:'GET',cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Runtime request failed');return data}
 function setButtons(){const s=snapshot?.scenario;$('scenario-advance').disabled=mutating||!s||s.stale||!s.canAdvance||!!snapshot.active;for(const id of ['scan','schedule','pause','retry','refresh'])$(id).disabled=mutating||!snapshot||(id==='schedule'&&!snapshot.schedulerEnabled)||(id==='pause'&&!snapshot.schedule.intervalMs);}
 async function mutate(path,payload){
- if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',scenario_advanced:'New fictional workday loaded. Scan to refresh the queue.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',execution_verified:'Simulator marker verified.',execution_uncertain:'Result uncertain. Inspect the execution receipt.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
+ if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',advisory_investigation:'Read-only investigation completed; supervisor review required.',advisory_cached:'Existing verified advisory trace retained; no additional model call.',scenario_advanced:'New fictional workday loaded. Scan to refresh the queue.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',execution_verified:'Simulator marker verified.',execution_uncertain:'Result uncertain. Inspect the execution receipt.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
  catch(e){notify(e.message);}finally{mutating=false;setButtons()}
 }
 async function refresh(silent=false){
@@ -72,6 +72,15 @@ function render(){
     }else b.append(el('p','Reminder cannot be postponed beyond the source deadline; escalate for review.','meta'));
    }
    const history=el('details');history.append(el('summary','Recent task history'));const list=el('ul');for(const e of m.recentHistory)list.append(el('li',e.at.slice(0,10)+' · '+e.event.replaceAll('_',' ')+' — '+e.note));history.append(list,el('p',m.qualification,'meta'));b.append(history);
+  }
+  if(t.investigationToken&&!scenario?.stale&&!t.executionPending){
+   const mode=snapshot.advisoryMode==='model'?'model':'rehearsal';
+   b.append(el('h4','Advisory investigation'),el('p',mode==='model'?'Optional paid model chooses the next fictional record and advisory action; max 6 calls for this investigation, subject to the session cap. No external action.':'Offline rehearsal selects and reads each fictional record. No AI model or paid API is used.','meta'));
+   const advisory=t.advisory;
+   if(advisory){const steps=el('ol');for(const step of advisory.steps)steps.append(el('li',step.decision==='read_record'?'Reopened and verified '+step.recordId:step.decision==='escalate'?'Escalate to supervisor':step.action.replaceAll('_',' ')));
+    b.append(el('div',(advisory.mode==='model'?'Model advisory':'Offline rehearsal')+' · '+advisory.decision.replaceAll('_',' ')+(advisory.action==='none'?'':' · '+advisory.action.replaceAll('_',' ')),'callout'),steps,el('p','Evidence: '+advisory.evidenceIds.join(', ')+' · '+advisory.uncertainty.replaceAll('_',' ')+' · execution disabled','meta'));
+   }
+   b.append(button(mode==='model'?'Run model investigation (billable)':'Run investigation rehearsal','secondary',()=>mutate('investigate',{id:t.id,investigationToken:t.investigationToken})));
   }
   if(scenario?.stale)b.append(el('p','Scan this workday before taking action.','callout'));
   else if(t.blocked||t.status==='awaiting_followup')b.append(el('p','Waiting for new source evidence. No external follow-up is performed.','callout'));
