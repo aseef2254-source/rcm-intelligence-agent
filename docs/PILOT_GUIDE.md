@@ -1,4 +1,6 @@
-# Local pilot guide — v2.6
+# Local pilot guide — v2.7
+
+For the new read-only browser handoff see [Browser attachment guide](BROWSER_ATTACHMENT.md).
 
 Start with [START-HERE.txt](../START-HERE.txt). This is a completed **prototype release**, not a production medical billing product or approved EHR integration.
 

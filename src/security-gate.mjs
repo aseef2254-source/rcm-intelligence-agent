@@ -9,7 +9,7 @@ const hash=v=>createHash('sha256').update(v).digest();
 const eq=(a,b)=>typeof a==='string'&&typeof b==='string'&&timingSafeEqual(hash(a),hash(b));
 const goodKey=k=>typeof k==='string'&&/^[a-f0-9]{64}$/.test(k);
 const operatorActions=new Set(['scan','workload','investigate','followup','retry','pause']);
-const supervisorActions=new Set([...operatorActions,'review','execute','execution-recover','workflow-decision','schedule','scenario-advance','policy-review']);
+const supervisorActions=new Set([...operatorActions,'review','execute','execution-recover','workflow-decision','schedule','scenario-advance','policy-review','browser-attach','browser-detach']);
 const authError=(status,message)=>Object.assign(Error(message),{status});
 const json=(res,status,body,headers={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(body));};
 async function payload(req){
@@ -112,7 +112,7 @@ export class SecurityGate{
     const action=path.slice('/runtime/api/'.length);
     if(method==='GET'){if(action==='report')await this.record(principal.actor,'report-read','allowed');return {principal};}
     if(method!=='POST'||!(principal.role==='supervisor'?supervisorActions:principal.role==='operator'?operatorActions:new Set()).has(action))throw authError(403,'Role cannot perform this action');
-    same();const epoch=this.epoch;this.check(principal,epoch);await this.record(principal.actor,'runtime-'+action,'allowed');this.check(principal,epoch);
+    same();if(action==='browser-detach'){await this.record(principal.actor,'runtime-browser-detach','allowed');return {principal};}const epoch=this.epoch;this.check(principal,epoch);await this.record(principal.actor,'runtime-'+action,'allowed');this.check(principal,epoch);
     return {principal,guard:()=>this.check(principal,epoch)};
    }
    if(method==='GET'&&['/','/app.mjs'].includes(path))return {principal};

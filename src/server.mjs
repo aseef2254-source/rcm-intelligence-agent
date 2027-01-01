@@ -11,7 +11,8 @@ import {runDailyWork} from './daily-workload.mjs';
 import {tick} from './runtime.mjs';
 const routes = { '/login':['../web/login.html','text/html'], '/login.mjs':['../web/login.mjs','text/javascript'], '/': ['../web/index.html','text/html'], '/app.mjs':['../web/app.mjs','text/javascript'], '/style.css':['../web/style.css','text/css'], '/src/engine.mjs':['./engine.mjs','text/javascript'], '/src/fixtures.mjs':['./fixtures.mjs','text/javascript'], '/src/discovery.mjs':['./discovery.mjs','text/javascript'] };
 const port=Number(process.env.PORT||4173);
-export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),portalStore=new RuntimeStore(store.path+'.portal.json',{workspace:store.workspace}),enableScheduler=false,scenarioMode=false,portalLayout='classic',adapterFor,security=null,transport='local-api',advisoryMode='rehearsal',advisoryTransport,now=()=>new Date().toISOString()}={}){
+export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),portalStore=new RuntimeStore(store.path+'.portal.json',{workspace:store.workspace}),enableScheduler=false,scenarioMode=false,portalLayout='classic',adapterFor,security=null,attachment=null,transport='local-api',advisoryMode='rehearsal',advisoryTransport,now=()=>new Date().toISOString()}={}){
+ if(attachment&&(!security||enableScheduler||transport!=='attached-readonly'||!adapterFor))throw Error('Attached read-only mode requires secure manual pilot');
  if(security&&(security.workspace!==store.workspace||!store.workspace||advisoryMode!=='rehearsal'))throw Error('Secure pilot requires dedicated offline client stores');
  adapterFor??=(origin=>new HttpPortalAdapter(origin,fetch,security?.internalToken));
  if(store.workspace!==portalStore.workspace||store.path===portalStore.path)throw Error('Runtime and portal client stores must agree and remain separate');
@@ -31,8 +32,8 @@ export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE|
    try{scenario=stageInfo((await portalStore.read()).scenarioStage??0,store.workspace);effectiveNow=()=>scenario.date+'T08:00:00.000Z';}
    catch{res.writeHead(500);res.end('Scenario ledger unavailable');return;}
   }
-  if(await serveRuntime(req,res,path,{store,adapterFor,now:effectiveNow,schedulerEnabled:enableScheduler,scenario,portalStore,transport,advisoryMode,advisoryTransport,accessGuard:access.guard,securityStatus:security&&access.principal?()=>security.publicStatus(access.principal):null,actor:access.principal?.actor}))return;
-  if(await servePortal(req,res,path,{store,portalStore,now:effectiveNow,scenarioMode,portalLayout,markerGuard:security?()=>security.check(null):undefined}))return;
+  if(await serveRuntime(req,res,path,{store,adapterFor,now:effectiveNow,schedulerEnabled:enableScheduler,scenario,portalStore,transport,advisoryMode,advisoryTransport,attachment,accessGuard:access.guard,securityStatus:security&&access.principal?()=>security.publicStatus(access.principal):null,actor:access.principal?.actor}))return;
+  if(await servePortal(req,res,path,{store,portalStore,now:effectiveNow,scenarioMode,portalLayout,readOnly:!!attachment,markerGuard:security?()=>security.check(null):undefined}))return;
   const entry=store.workspace&&path.startsWith('/src/')?undefined:routes[path];
   if(req.method!=='GET'||!entry){res.writeHead(404);res.end('Not found');return;}
   try {let bytes=await readFile(new URL(entry[0],import.meta.url));if(path==='/'&&store.workspace)bytes=bytes.toString('utf8').replace('<option value="">All demo practices</option><option>Demo Practice A</option><option>Demo Practice B</option>','<option>'+store.workspace+'</option>').replace(/id="(practice-lab|adaptive-lab|policy-lab)"/g,'id="$1" hidden');res.writeHead(200,{'Content-Type':entry[1]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'"});res.end(bytes);}

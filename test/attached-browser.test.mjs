@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseDevToolsPort,allowedAttachedRequest,AttachedReadOnlyPage} from '../src/attached-browser.mjs';
+import {RuntimeStore} from '../src/runtime-store.mjs';
+import {SecurityGate} from '../src/security-gate.mjs';
+import {makeServer} from '../src/server.mjs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const origin='http://127.0.0.1:5544';
+test('dedicated endpoint handshake and exact read-only path allowlist',()=>{
+ const record=origin+'/portal/record/SIM-101';
+ assert.equal(parseDevToolsPort('5544\n/devtools/browser/12345678-1234-1234-1234-123456789abc\n'),origin);
+ for(const s of ['https://example.com','0\n/devtools/browser/x','5544\n/devtools/page/1234','65536\n/devtools/browser/12345678-1234-1234-1234-123456789abc'])assert.throws(()=>parseDevToolsPort(s));
+ assert.equal(allowedAttachedRequest(origin,record,'GET',record,true),true);
+ assert.equal(allowedAttachedRequest(origin,origin+'/style.css','GET',record,false),true);
+ for(const [url,method,expected,main] of [[record,'POST',record,true],[record,'GET',origin+'/portal',true],[record+'?x=1','GET',record+'?x=1',true],[origin+'/portal/api/worklist','GET',origin+'/portal/api/worklist',true],['https://example.com','GET','https://example.com',true],[record,'GET',record,false]])assert.equal(allowedAttachedRequest(origin,url,method,expected,main),false);
+});
+test('changed or closed tab latches failure without reopening it',()=>{
+ let url=origin+'/portal';const page={url:()=>url,isClosed:()=>false};
+ const a=new AttachedReadOnlyPage(origin,page,'Demo Practice A');a.active=true;a.check();url='https://example.invalid';assert.throws(()=>a.check(),/changed/);url=origin+'/portal';assert.throws(()=>a.check(),/changed/);assert.equal(a.active,false);assert.equal(a.recordMarker,undefined);
+});
+test('attachment management is supervisor only; markers and scheduling disabled in every layer',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'rcm-attached-api-')),workspace='Demo Practice A';
+ const store=new RuntimeStore(join(dir,'state.json'),{workspace}),keys={supervisor:'1'.repeat(64),operator:'2'.repeat(64),viewer:'3'.repeat(64)};
+ const security=await SecurityGate.open({path:join(dir,'security.json'),workspace,keys});
+ let attached=false;const attachment={status:()=>({state:attached?'attached':'waiting',readOnly:true}),attach:async()=>{attached=true;},detach:async()=>{attached=false;},adapter:()=>({check(){}})};
+ const server=makeServer({store,security,attachment,transport:'attached-readonly',adapterFor:()=>attachment.adapter(),scenarioMode:true});
+ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));t.after(async()=>{await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});});
+ const base='http://127.0.0.1:'+server.address().port;
+ const post=(path,data={},cookie='',extra={})=>fetch(base+path,{method:'POST',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,...extra},body:JSON.stringify(data)});
+ const login=async role=>{const r=await post('/security/login',{role,key:keys[role]});assert.equal(r.status,200);return r.headers.get('set-cookie').split(';')[0];};
+ const admin=await login('supervisor'),operator=await login('operator');assert.equal((await post('/security/resume',{},admin)).status,200);
+ assert.equal((await post('/runtime/api/scan',{},admin)).status,409);
+ assert.equal((await post('/runtime/api/browser-attach',{},operator)).status,403);
+ assert.equal((await post('/runtime/api/browser-attach',{endpoint:'http://127.0.0.1:9222'},admin)).status,400);
+ assert.equal((await post('/runtime/api/browser-attach',{},admin)).status,200);
+ for(const [path,data] of [['execute',{}],['execution-recover',{}],['schedule',{}],['workflow-decision',{decision:'approve_marker'}]])assert.equal((await post('/runtime/api/'+path,data,admin)).status,403);
+ assert.equal((await post('/portal/api/markers',{},'',{'X-RCM-Agent':security.internalToken})).status,403);
+ assert.equal((await post('/security/stop',{},admin)).status,200);
+ assert.equal((await post('/runtime/api/browser-detach',{},admin)).status,200);assert.equal(attached,false);
+});

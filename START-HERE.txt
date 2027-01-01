@@ -1,4 +1,4 @@
-RCM INTELLIGENCE AGENT 2.6 — FICTIONAL PRACTICE
+RCM INTELLIGENCE AGENT 2.7 — FICTIONAL PRACTICE
 ================================================
 
 This is a local prototype for learning the revenue-cycle agent workflow.
@@ -34,6 +34,9 @@ Optional fresh replay (temporary state, removed on normal exit):
   node scripts/pilot.mjs --fresh
 
 The default uses a local simulator API (not a real browser-operated EHR).
+Optional read-only attachment to an already-open, manually signed-in fictional
+Chromium window is available with: node scripts/pilot.mjs --attach
+See docs/BROWSER_ATTACHMENT.md. It never attaches to your everyday Chrome.
 Optional browser-controlled fictional portal mode requires Playwright and
 Chromium; see docs/PILOT_GUIDE.md. Android-only installation was not validated.
 For real patient data, additional security, authorized EHR connectivity and

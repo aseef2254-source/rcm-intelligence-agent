@@ -29,14 +29,14 @@ function localOrigin(req){
  if(req.headers.host!=='127.0.0.1:'+port)throw error(403,'Only the local simulator origin is supported');
  return origin;
 }
-export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore,transport='local-api',advisoryMode='rehearsal',advisoryTransport=rehearsalTransport,accessGuard,securityStatus=null,actor='Demo supervisor'}){
+export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore,transport='local-api',advisoryMode='rehearsal',advisoryTransport=rehearsalTransport,accessGuard,attachment=null,securityStatus=null,actor='Demo supervisor'}){
  if(!path.startsWith('/runtime/api/'))return false;
  try{
   const origin=localOrigin(req);
   if(store.workspace&&/\/(lab|adaptive-cases?|policy-cases?|policy-review)$/.test(path))throw error(404,'Shared training lab is disabled in a client instance');
   const scoped=w=>{if(store.workspace&&w&&w!==store.workspace)throw error(403,'Client scope mismatch');return store.workspace||w||'';};
-  const status=async()=>{const state=await store.read();return {...summarize(state,now(),advisoryMode,{sourceStale:!!scenario&&state.lastSourceRevision!==scenario.revision}),schedulerEnabled,transport,advisoryMode,security:typeof securityStatus==='function'?securityStatus():securityStatus,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
-  const guard=async()=>{await accessGuard?.();if(!scenario)return;const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
+  const status=async()=>{const state=await store.read(),summary=summarize(state,now(),advisoryMode,{sourceStale:!!scenario&&state.lastSourceRevision!==scenario.revision||!!attachment&&attachment.status().state!=='attached'});if(attachment){summary.queue=summary.queue.map(t=>({...t,canExecute:false}));summary.workflowCycle={...summary.workflowCycle,rows:summary.workflowCycle.rows.map(r=>({...r,actions:r.actions.filter(a=>a!=='approve_marker')}))};}return {...summary,attachment:attachment?.status()??null,schedulerEnabled,transport,advisoryMode,security:typeof securityStatus==='function'?securityStatus():securityStatus,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
+  const guard=async()=>{await accessGuard?.();if(attachment)attachment.adapter().check();if(!scenario)return;const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
   const reviewGuard=async()=>{await guard();if(scenario&&(await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
   if(req.method==='GET'&&path==='/runtime/api/lab'){json(res,200,{qualification:'Fictional practice cases only. No live data, payer-rule verification or execution.',cases:labResults()});return true;}
@@ -62,6 +62,11 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   // Loopback is not authentication; reject cross-origin writes and non-JSON forms.
   if(req.headers.origin!==origin)throw error(403,'Same-origin request required');
   const data=await body(req);let kind;
+  if(attachment){
+   if(['/runtime/api/execute','/runtime/api/execution-recover','/runtime/api/schedule'].includes(path)||path==='/runtime/api/workflow-decision'&&data.decision==='approve_marker')throw error(403,'Attached browser rehearsal is read-only; no marker actions or scheduling');
+   if(['/runtime/api/browser-attach','/runtime/api/browser-detach'].includes(path)){fields(data,[]);try{await store.exclusive(async()=>{await accessGuard?.();if(path==='/runtime/api/browser-attach')await attachment.attach();else await attachment.detach();});}catch(e){throw error(409,e.message);}json(res,200,{kind:path==='/runtime/api/browser-attach'?'browser_attached':'browser_detached',...await status()});return true;}
+   if(['/runtime/api/scan','/runtime/api/workload','/runtime/api/investigate','/runtime/api/review','/runtime/api/workflow-decision','/runtime/api/followup','/runtime/api/scenario-advance'].includes(path)&&attachment.status().state!=='attached')throw error(409,'Attach the authenticated fictional browser tab first');
+  }
   if(store.workspace&&typeof data.id==='string'&&['review','execute','followup','investigate','workflow-decision'].some(action=>path==='/runtime/api/'+action)&&!(await store.read()).work.tasks.some(t=>t.id===data.id))throw error(404,'Task not found in this client instance');
   if(path==='/runtime/api/policy-review'){
    fields(data,['id','token']);
