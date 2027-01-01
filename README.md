@@ -1,8 +1,14 @@
 # RCM Intelligence Agent
 
-**Version 1.5.0 — quality control and bounded self-correction**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 1.6.0 — risk-based decision intelligence**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Decision intelligence (v1.6)
+
+Every current fictional task receives a rule-based comparison of investigative alternatives, their benefits, trade-offs, dependencies and recommended first step. The order of precedence is: current complete source, uncertain receipt, advisory quality hold, reviewed/awaiting evidence state, blocked or escalated advisory/expired source date, urgent authorization continuity risk, then workflow-specific evidence checks. A reviewed task is not repeated, an outstanding claim is not treated as unsubmitted, and an imminent source deadline can override routine waiting. An advisory that recommends escalation is preserved conservatively; a different permitted investigative recommendation is displayed for supervisor comparison.
+
+Task inspection shows source-date urgency (unverified payer rule), possible downstream risks, number of affected fictional records, and source balance. These are not expected recovery, losses, actual payer rules or probabilities. All options are read-only recommendations, and the proposed first choice never changes the original queue order, review token or simulator permissions. Current comparison plans are scoped in the operations report and saved as historical recommendations in workload handoffs; a stale or incomplete source suspends current decision comparison. No paid model calls or external actions are introduced.
 
 ## Quality control (v1.5)
 

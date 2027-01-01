@@ -27,7 +27,7 @@ function localOrigin(req){
 export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore,transport='local-api',advisoryMode='rehearsal',advisoryTransport=rehearsalTransport}){
  if(!path.startsWith('/runtime/api/'))return false;
  try{
-  const origin=localOrigin(req),status=async()=>{const state=await store.read();return {...summarize(state,now(),advisoryMode),schedulerEnabled,transport,advisoryMode,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
+  const origin=localOrigin(req),status=async()=>{const state=await store.read();return {...summarize(state,now(),advisoryMode,{sourceStale:!!scenario&&state.lastSourceRevision!==scenario.revision}),schedulerEnabled,transport,advisoryMode,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
   const guard=(!scenario)?undefined:async()=>{const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
   const reviewGuard=(!scenario)?undefined:async()=>{await guard();if((await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
@@ -36,7 +36,7 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   if(req.method==='GET'&&path==='/runtime/api/report'){
    const params=new URL(req.url,origin).searchParams,date=params.get('date')||now().slice(0,10),workspace=params.get('workspace')||'';
    if([...params.keys()].some(k=>!['date','workspace'].includes(k)))throw error(400,'Unexpected report parameter');
-   try{json(res,200,dailyReport(await store.read(),date,now(),workspace));}catch(e){if(/Invalid report|Invalid simulated workspace/.test(e.message))throw error(400,e.message);throw e;}return true;
+   try{json(res,200,dailyReport(await store.read(),date,now(),workspace,{sourceRevision:scenario?.revision}));}catch(e){if(/Invalid report|Invalid simulated workspace/.test(e.message))throw error(400,e.message);throw e;}return true;
   }
   if(req.method!=='POST')throw error(405,'Unsupported method');
   // Loopback is not authentication; reject cross-origin writes and non-JSON forms.

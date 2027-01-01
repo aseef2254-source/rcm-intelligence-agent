@@ -58,6 +58,7 @@ function render(){
   if(t.evidence?.length){b.append(el('h4','Source records'));const links=el('div',null,'source-links');for(const e of t.evidence){const a=el('a',e.recordId);a.href='/portal/record/'+encodeURIComponent(e.recordId);links.append(a);}b.append(links);}
   b.append(el('h4','Proposed next action'),el('div',t.recommendation,'callout'),el('p','Evidence: '+t.evidenceStatus,'meta'));
   if(t.brief){b.append(el('h4','Root-cause hypothesis'),el('p',t.brief.hypothesis));const findings=el('div',null,'brief-facts');for(const fact of t.brief.sourceFacts){const row=el('div',null,'brief-fact');row.append(el('strong',fact.recordId));const ul=el('ul');for(const obs of fact.observations)ul.append(el('li',obs.name+': '+String(obs.value).replaceAll('_',' ')));row.append(ul);findings.append(row);}b.append(el('h4','Observed source facts'),findings,el('h4','Investigation checklist'));const steps=el('ol');for(const step of t.brief.investigate)steps.append(el('li',step));b.append(steps,el('h4','Prevent recurrence'),el('div',t.brief.prevention.join(' '),'callout'),el('h4','Payer policy — unverified'),el('p',t.brief.policy.message),el('p','Missing scope: '+t.brief.policy.missingScope.join(', '),'meta'));}
+  if(t.decisionPlan)renderDecisionPlan(b,t.decisionPlan);
   if(t.practiceExample){const x=t.practiceExample;b.append(el('h4','Related practice example'),el('p',x.title+' — '+x.assessment.finding,'callout'),el('p',x.qualification,'meta'),button('Open practice case','secondary',()=>{ $('lab-workflow').value=x.input.workflow;renderLabOptions(x.input.id);$('lab-result').scrollIntoView({block:'center'});}));}
   if(t.memory){
    const m=t.memory;b.append(el('h4','Task memory'),el('p',m.proposalCount+' proposal(s) · '+m.historyCount+' recorded events','meta'));
@@ -105,6 +106,18 @@ function render(){
 }
 $('scenario-advance').addEventListener('click',()=>{if(snapshot?.scenario)mutate('scenario-advance',{stage:snapshot.scenario.stage});});
 $('workspace').addEventListener('change',()=>{selected=null;render();loadReport()});
+function renderDecisionPlan(container,plan){
+ container.append(el('h4','Decision intelligence'));
+ const card=el('div',null,'callout');card.append(el('strong','Recommended first: '+plan.preferredLabel),el('p',plan.reason));container.append(card,el('p','Basis: '+plan.basis.replaceAll('_',' '),'meta'));
+ if(plan.financial){container.append(el('p',money(plan.financial.illustrativeExposure)+' · '+plan.financial.affectedRecords+' source record(s). '+plan.financial.meaning,'meta'));}
+ if(plan.deadline)container.append(el('p','Source deadline '+plan.deadline.date+' · '+plan.deadline.state.replaceAll('_',' ')+' · policy unverified','meta'));
+ const risks=el('ul');for(const risk of plan.risks)risks.append(el('li',risk));container.append(el('h4','Risks to consider'),risks);
+ const details=el('details');details.append(el('summary','Compare '+plan.options.length+' options'));
+ for(const choice of plan.options){const item=el('div',null,'brief-fact');item.append(el('strong',choice.label+' · '+choice.disposition),el('p',choice.reason,'meta'),el('p','Benefit: '+choice.benefit),el('p','Trade-off: '+choice.tradeoff,'meta'));details.append(item);}
+ container.append(details);
+ if(plan.advisories?.some(a=>!a.aligned))container.append(el('p','An advisory suggested a different action. Compare it with the risk-based preference; supervisor judgment is required.','callout'));
+ container.append(el('p',plan.qualification,'meta'));
+}
 function renderWorkload(scope){
  const box=$('workload-summary');
  const runs=snapshot.workloadRuns||[];
@@ -112,12 +125,12 @@ function renderWorkload(scope){
  box.replaceChildren(el('p','Offline rehearsal only. No paid AI calls or external actions. Supervisor review required.','meta'));
  if(!report){box.append(el('p','Run workload to scan and investigate the selected practice in priority order.','empty'));return;}
  box.append(el('strong',report.scope+' · '+report.status+' · '+stamp(report.startedAt)));
- if(snapshot.scenario?.revision&&snapshot.scenario.revision!==report.revision)box.append(el('p','Previous workday handoff — run workload for current source evidence.','callout'));
+ if(report.sourceStale||snapshot.scenario?.revision&&snapshot.scenario.revision!==report.revision)box.append(el('p','Previous workday handoff — run workload for current source evidence.','callout'));
  if(scope&&report.scope!==scope&&report.scope!=='All demo practices'){box.append(el('p','Latest workload is for a different practice; run the selected practice to see its handoff.','meta'));return;}
  const rows=report.rows.filter(r=>!scope||r.workspace===scope);
  const n=key=>rows.filter(r=>r.outcome===key).length;
  box.append(el('p',n('investigated')+' new investigations · '+n('reused')+' reused · '+rows.filter(r=>r.decision==='escalate').length+' escalations · '+n('waiting_for_evidence')+' waiting · '+n('deferred_limit')+' deferred','meta'));
- for(const r of rows){const line=el('div',null,'alert-row');const detail=el('div');detail.append(el('strong',r.title),el('div',r.workspace+' · '+r.outcome.replaceAll('_',' ')+(r.quality?' · quality '+r.quality:'')+(r.repaired?' · repaired':'')+(r.decision?' · '+r.decision:'')+(r.action&&r.action!=='none'?' · '+r.action.replaceAll('_',' '):'')+' · '+r.next+(r.followup?' · Reminder '+r.followup.due:'') ,'meta'));line.append(el('span',r.priority,'priority '+r.priority),detail);box.append(line);}
+ for(const r of rows){const line=el('div',null,'alert-row');const detail=el('div');detail.append(el('strong',r.title),el('div',r.workspace+' · '+r.outcome.replaceAll('_',' ')+(r.quality?' · quality '+r.quality:'')+(r.repaired?' · repaired':'')+(r.decision?' · '+r.decision:'')+(r.action&&r.action!=='none'?' · '+r.action.replaceAll('_',' '):'')+' · '+r.next+(r.followup?' · Reminder '+r.followup.due:'') ,'meta'));if(r.decisionPlan)detail.append(el('p','Decision at run time: '+r.decisionPlan.preferredLabel+' — '+r.decisionPlan.reason,'meta'));line.append(el('span',r.priority,'priority '+r.priority),detail);box.append(line);}
 }
 $('workload').addEventListener('click',()=>mutate('workload',{workspace:$('workspace').value}));
 $('workload-schedule').addEventListener('click',()=>mutate('schedule',{minutes:Number($('interval').value),mode:'workload',workspace:$('workspace').value}));
@@ -129,7 +142,7 @@ async function loadReport(){
  try{const result=await request('report?'+new URLSearchParams({date,workspace}).toString());if(seq!==reportGeneration)return;report=result;
  const content=$('report-content');content.className='report-content';content.replaceChildren();
  const rows=[['New tasks',report.activity.sourceDiscovered],['Proposals',report.activity.proposalsCreated],['Advisory investigations',report.activity.advisoryInvestigations],['Quality holds',report.activity.qualityHolds],['Quality repairs',report.activity.qualityRepairs],['Approved reviews',report.activity.approvedReviews],['Returned reviews',report.activity.returnedReviews],['Follow-ups due / overdue',report.currentBacklog.followupsDue],['Current backlog',report.currentBacklog.open],['Current illustrative exposure',money(report.currentBacklog.illustrativeExposure)]];
- const metrics=el('div',null,'report-grid');for(const [label,value] of rows){const cell=el('div');cell.append(el('small',label),el('strong',String(value)));metrics.append(cell);}content.append(metrics,el('p',report.qualification,'meta'));$('report-export').disabled=false;
+ const metrics=el('div',null,'report-grid');for(const [label,value] of rows){const cell=el('div');cell.append(el('small',label),el('strong',String(value)));metrics.append(cell);}content.append(metrics);if(report.currentDecisionPlans?.length){const d=el('details');d.append(el('summary','Current decision recommendations'));for(const item of report.currentDecisionPlans){d.append(el('p',item.priority+' · '+item.taskId+' · '+item.plan.preferredLabel+' — '+item.plan.reason,'meta'));}content.append(d);}content.append(el('p',report.qualification,'meta'));$('report-export').disabled=false;
  }catch(e){if(seq===reportGeneration){report=null;$('report-export').disabled=true;$('report-content').textContent='Report unavailable.';notify(e.message)}}
 }
 async function loadSources(){try{const result=await request('sources');$('sources').replaceChildren();for(const source of result.sources){const item=el('div');const a=el('a',source.title);a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';item.append(a,el('small',source.publisher+' · '+source.scope));$('sources').append(item);}}catch(e){notify('Research directory unavailable.');}}

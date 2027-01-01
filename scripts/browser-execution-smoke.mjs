@@ -31,6 +31,10 @@ try{
  assert.equal(traffic.filter(r=>r.navigation&&r.url.includes('/portal/record/')).length,12);
  assert.equal(traffic.filter(r=>r.method==='POST').length,0);
  await consolePage.getByRole('button',{name:/Unsubmitted claim: verify filing deadline/}).click();
+ await consolePage.getByText('Recommended first: Verify filing deadline',{exact:true}).waitFor();
+ await consolePage.getByText('Compare 4 options',{exact:true}).click();
+ await consolePage.getByText('Locate submission and receipt evidence · next',{exact:true}).waitFor();
+ assert.equal(traffic.filter(r=>r.method==='POST').length,0);
  await consolePage.getByRole('button',{name:'Run investigation rehearsal'}).click();
  await consolePage.getByText('Offline rehearsal · recommend · verify filing deadline',{exact:true}).waitFor();
  assert.equal(traffic.filter(r=>r.method==='POST').length,0);
@@ -40,6 +44,7 @@ try{
  // Deliberately corrupt a fictional saved trace and verify the UI holds it.
  await store.exclusive(async()=>{const broken=await store.read();broken.work.audit.findLast(e=>e.event==='advisory_investigation').advisory.evidenceHash='0'.repeat(64);await store.write(broken);});
  await consolePage.getByText('Quality hold — approval blocked. Reinvestigate or return for follow-up.',{exact:true}).waitFor();
+ await consolePage.getByText('Recommended first: Resolve advisory quality hold',{exact:true}).waitFor();
  assert.equal(await consolePage.getByRole('button',{name:'Mark reviewed',exact:true}).isDisabled(),true);
  assert.equal(await consolePage.getByRole('button',{name:'Approve & record marker'}).count(),0);
  await consolePage.getByRole('button',{name:'Run investigation rehearsal'}).click();
@@ -68,7 +73,8 @@ try{
  await consolePage.getByRole('button',{name:'Run workload',exact:true}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#workload-summary').textContent.includes('new investigations')&&document.querySelector('#workload-summary').textContent.includes('completed'),{},{timeout:120000});
  const shift=(await store.read()).workloadRuns.at(-1);
- assert.equal(shift.status,'completed');assert.ok(shift.counts.investigated>0);
+ assert.equal(shift.status,'completed');assert.ok(shift.counts.investigated>0);assert.ok(shift.rows.every(r=>r.decisionPlan?.execution==='disabled'));
+ assert.ok(await consolePage.locator('#workload-summary').getByText(/Decision at run time:/).count()>0);
  assert.equal(traffic.filter(r=>r.method==='POST').length,1);
  await consolePage.getByRole('button',{name:'Run workload',exact:true}).click();
  await consolePage.waitForFunction(()=>document.querySelector('#workload-summary').textContent.includes('0 new investigations'),{},{timeout:120000});

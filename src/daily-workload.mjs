@@ -1,3 +1,4 @@
+import {decisionPlan} from './decision-intelligence.mjs';
 import {currentQuality} from './quality-control.mjs';
 import {randomUUID} from 'node:crypto';
 import {tickLocked} from './runtime.mjs';
@@ -53,11 +54,12 @@ export async function runDailyWork({store,adapter,now=new Date().toISOString(),f
      row={...row,outcome:reused?'reused':'investigated',decision:evidence.decision,action:evidence.action,quality,repaired:result.kind==='advisory_repaired',next:quality==='hold'?'Supervisor: quality hold; resolve the affected mode before approval.':evidence.decision==='escalate'?'Supervisor: resolve missing dependency or evidence.':'Supervisor: review recommendation and evidence.',followup};
     }
    }catch{stopped=true;row={...row,outcome:'failed',quality:currentQuality(state,task).status,next:'Source or investigation could not be verified; refresh before continuing.'};}
+   row={...row,decisionPlan:decisionPlan(state,task,now.slice(0,10),{sourceStale:['failed','not_processed'].includes(row.outcome)})};
    report={...report,rows:[...report.rows,row],counts:counts([...report.rows,row])};
    await persist();
   }
-  try{await guard?.();if(await adapter.readRevision()!==report.revision)throw Error('Source revision changed');}catch{stopped=true;}
-  report={...report,status:stopped?'partial':'completed',finishedAt:now};
+  let sourceStale=false;try{await guard?.();if(await adapter.readRevision()!==report.revision)throw Error('Source revision changed');}catch{stopped=true;sourceStale=true;}
+  report={...report,status:stopped?'partial':'completed',sourceStale,finishedAt:now};
   state={...state,activeWorkload:null,workloadRuns:history(state,report)};await store.write(state);
   return {kind:stopped?'workload_partial':'workload_completed',state,report};
  });

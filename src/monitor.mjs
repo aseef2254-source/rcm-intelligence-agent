@@ -1,3 +1,4 @@
+import {decisionPlan} from './decision-intelligence.mjs';
 import {currentQuality} from './quality-control.mjs';
 import {investigationToken} from './reasoning-agent.mjs';
 import {linkedExample} from './workflow-cases.mjs';
@@ -6,12 +7,12 @@ import {rank} from './engine.mjs';
 import {decisionBrief} from './knowledge.mjs';
 import {taskMemory} from './followup.mjs';
 const elapsed=(a,b)=>Date.parse(a)-Date.parse(b);
-export function summarize(state,now=new Date().toISOString(),advisoryMode='rehearsal'){
+export function summarize(state,now=new Date().toISOString(),advisoryMode='rehearsal',options={}){
  const today=now.slice(0,10),queue=rank(state.work.tasks,today);
  const proposalIds=new Map();
  for(const e of state.work.audit)if(e.event==='proposal_created')proposalIds.set(e.taskId,e.id);
  const executions=state.executions||[];
- const workQueue=queue.map(t=>{const token=investigationToken(t,state.work.audit);const quality=currentQuality(state,t);const modeQuality=currentQuality(state,t,advisoryMode);const advisory=token&&modeQuality.status==='passed'?state.work.audit.findLast(e=>e.event==='advisory_investigation'&&e.taskId===t.id&&e.advisory?.token===token&&e.advisory.revision===state.lastSourceRevision&&e.advisory.mode===advisoryMode)?.advisory??null:null;return {...t,investigationToken:token,advisory,quality,canExecute:quality.status!=='hold'&&canExecute(t)&&!executions.some(j=>j.taskId===t.id&&j.status!=='verified'),executionPending:executions.some(j=>j.taskId===t.id&&j.status!=='verified'),brief:decisionBrief(t),practiceExample:linkedExample(t),memory:taskMemory(t,state.work.audit,today),reviewToken:t.status==='proposed'?proposalIds.get(t.id)??null:null}});
+ const workQueue=queue.map(t=>{const token=investigationToken(t,state.work.audit);const quality=currentQuality(state,t);const modeQuality=currentQuality(state,t,advisoryMode);const advisory=token&&modeQuality.status==='passed'?state.work.audit.findLast(e=>e.event==='advisory_investigation'&&e.taskId===t.id&&e.advisory?.token===token&&e.advisory.revision===state.lastSourceRevision&&e.advisory.mode===advisoryMode)?.advisory??null:null;return {...t,investigationToken:token,advisory,quality,decisionPlan:decisionPlan(state,t,today,options),canExecute:quality.status!=='hold'&&canExecute(t)&&!executions.some(j=>j.taskId===t.id&&j.status!=='verified'),executionPending:executions.some(j=>j.taskId===t.id&&j.status!=='verified'),brief:decisionBrief(t),practiceExample:linkedExample(t),memory:taskMemory(t,state.work.audit,today),reviewToken:t.status==='proposed'?proposalIds.get(t.id)??null:null}});
  const alerts=[];
  for(const t of workQueue){
   if(t.quality.status==='hold')alerts.push({id:'quality:'+t.id,severity:'critical',title:'Quality hold — approval blocked',taskId:t.id,workspace:t.workspace,message:'Reinvestigate safely or return for follow-up; unverified advisory is hidden.'});
