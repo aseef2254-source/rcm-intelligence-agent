@@ -1,18 +1,19 @@
-import {PORTAL_RECORDS} from './portal-data.mjs';
+import {recordsForStage,revisionFor} from './scenario.mjs';
 import {commandOf,validCommand,fingerprint,receiptMatches,canExecute} from './execution-contract.mjs';
 // Separate simulator ledger. The approved command is checked against the
 // durable runtime intent, not a caller-supplied arbitrary URL or note.
-export async function applyMarker({store,portalStore,command,now}){
+export async function applyMarker({store,portalStore,command,now,scenarioMode=false}){
  if(!validCommand(command))throw Error('Invalid marker command');
  return portalStore.exclusive(async()=>{
   const ledger=await portalStore.read(),receipts=ledger.portalReceipts||[];
   const prior=receipts.find(r=>r.operationId===command.operationId);
   if(prior){if(!receiptMatches(prior,command))throw Error('Operation ID conflict');return prior;}
-  const state=await store.read(),intent=(state.executions||[]).find(j=>j.operationId===command.operationId);
+  const state=await store.read();if(scenarioMode&&state.lastSourceRevision!==revisionFor(ledger.scenarioStage??0))throw Error('Scenario needs fresh scan');
+  const intent=(state.executions||[]).find(j=>j.operationId===command.operationId);
   if(!intent||!['pending','uncertain'].includes(intent.status)||Object.keys(command).some(k=>command[k]!==commandOf(intent)[k]))throw Error('No matching approved synthetic intent');
   const task=state.work.tasks.find(t=>t.id===intent.taskId);
   if(!canExecute(task)||task.workspace!==intent.workspace||task.evidence[0].recordId!==intent.recordId||fingerprint(task.evidence[0].fields)!==intent.sourceHash||state.work.audit.findLast(e=>e.taskId===task.id&&e.event==='proposal_created')?.id!==intent.proposalToken)throw Error('Stale approved intent');
-  const record=PORTAL_RECORDS.find(r=>r.id===command.recordId);
+  const record=recordsForStage(scenarioMode?ledger.scenarioStage??0:0).find(r=>r.id===command.recordId);
   if(!record||record.workspace!==command.workspace||fingerprint(record)!==command.sourceHash)throw Error('Source mismatch');
   const receipt={...command,synthetic:true,result:'marker_recorded',recordedAt:now};
   await portalStore.write({...ledger,portalReceipts:[...receipts,receipt]});

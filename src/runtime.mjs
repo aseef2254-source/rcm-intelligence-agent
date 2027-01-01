@@ -37,10 +37,11 @@ const appendRun=(runs,run)=>[...runs,run].slice(-100);
  * Run one resumable synthetic cycle. The store's single-writer lock is held
  * while reading and checkpointing. No EHR writes, model calls, or PHI.
  */
-export async function tick({store,adapter,now=clock(),force=false,maxReads=Infinity,maxAttempts=3,retryDelayMs=60_000}){
+export async function tick({store,adapter,now=clock(),force=false,maxReads=Infinity,maxAttempts=3,retryDelayMs=60_000,guard}){
  now=iso(now);
  if(!(maxReads===Infinity||Number.isSafeInteger(maxReads)&&maxReads>=1)||!Number.isSafeInteger(maxAttempts)||maxAttempts<1||maxAttempts>10||!Number.isSafeInteger(retryDelayMs)||retryDelayMs<0)throw Error('Invalid retry or checkpoint limits');
  return store.exclusive(async()=>{
+  await guard?.();
   let state=await store.read();
   if(state.active?.status==='failed')return outcome(state,'failed',{message:'Retry limit reached; use retry-failed to authorize another attempt'});
   if(state.active?.retryAt&&state.active.retryAt>now&&!force)return outcome(state,'waiting_retry');
@@ -51,10 +52,14 @@ export async function tick({store,adapter,now=clock(),force=false,maxReads=Infin
   let run={...state.active,status:'running',retryAt:null};
   const checkpoint=async()=>{state={...state,active:run};await store.write(state);};
   try{
+   // Revision-aware adapters detect same-ID content changes during collection.
+   const revision=typeof adapter.readRevision==='function'?await adapter.readRevision():null;
+   if(revision!==null&&!/^demo-stage-[0-3]$/.test(revision))throw Error('Invalid source revision');
+   if(run.phase==='records'&&(run.sourceRevision??null)!==revision){run={...run,phase:'list',ids:[],records:[],sourceRevision:revision};await checkpoint();throw Error('Source revision changed before resume');}
    if(run.phase==='list'){
     const ids=await adapter.listIds();
     if(!Array.isArray(ids)||ids.length>maxRecords||ids.some(id=>typeof id!=='string'||!ID.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid or duplicate synthetic worklist IDs');
-    run={...run,phase:'records',ids,records:[]};await checkpoint();
+    run={...run,phase:'records',ids,records:[],sourceRevision:revision};await checkpoint();
    }
    let reads=0;
    while(run.records.length<run.ids.length){
@@ -69,9 +74,10 @@ export async function tick({store,adapter,now=clock(),force=false,maxReads=Infin
    if(!Array.isArray(currentIds)||currentIds.some(id=>typeof id!=='string'||!ID.test(id))||new Set(currentIds).size!==currentIds.length||stable([...currentIds].sort())!==stable([...run.ids].sort())){
     run={...run,phase:'list',ids:[],records:[]};await checkpoint();throw Error('Source worklist changed during the run; fresh scan required');
    }
+   if(typeof adapter.readRevision==='function'&&await adapter.readRevision()!==revision){run={...run,phase:'list',ids:[],records:[]};await checkpoint();throw Error('Source revision changed during scan');}
    const work=reconcileWork(state.work,run.records,now.slice(0,10),now);
    const finished={id:run.id,status:'completed',startedAt:run.startedAt,finishedAt:now,readCount:run.records.length,attempts:run.attempts,taskCount:work.tasks.length};
-   state={...state,work,active:null,lastCompletedAt:now,runs:appendRun(state.runs,finished),
+   state={...state,work,active:null,lastCompletedAt:now,lastSourceRevision:revision,runs:appendRun(state.runs,finished),
     schedule:{...state.schedule,nextRunAt:state.schedule.intervalMs?plus(now,state.schedule.intervalMs):null}};
    await store.write(state);
    return outcome(state,'completed',{run:finished,queue:rank(work.tasks,now.slice(0,10))});
@@ -95,8 +101,8 @@ export async function retryFailed(store,now=clock()){
   await store.write(next);return next;
  });
 }
-export async function reviewPersisted(store,id,actor,decision,note,now=clock(),expectedProposalId){
- return store.exclusive(async()=>{const state=await store.read();
+export async function reviewPersisted(store,id,actor,decision,note,now=clock(),expectedProposalId,guard){
+ return store.exclusive(async()=>{await guard?.();const state=await store.read();
   if((state.executions||[]).some(j=>j.taskId===id&&j.status!=='verified'))throw Error('Pending execution receipt must be reviewed first');
   if(expectedProposalId!==undefined){const latest=state.work.audit.findLast(e=>e.taskId===id&&e.event==='proposal_created');if(latest?.id!==expectedProposalId)throw Error('Stale proposal: reload before reviewing');}
   let work=review(state.work,id,actor,decision,note,iso(now));
@@ -104,6 +110,6 @@ export async function reviewPersisted(store,id,actor,decision,note,now=clock(),e
   const next={...state,work:ensureFollowups(work,iso(now))};await store.write(next);return next;});
 }
 
-export async function reschedulePersisted(store,id,due,note,token,now=clock()){
- return store.exclusive(async()=>{const state=await store.read();const work=rescheduleFollowup(state.work,id,due,note,token,iso(now));const next={...state,work};await store.write(next);return next;});
+export async function reschedulePersisted(store,id,due,note,token,now=clock(),guard){
+ return store.exclusive(async()=>{await guard?.();const state=await store.read();const work=rescheduleFollowup(state.work,id,due,note,token,iso(now));const next={...state,work};await store.write(next);return next;});
 }

@@ -4,21 +4,23 @@ const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximum
 const stamp=value=>value?new Date(value).toLocaleString():'—';
 let snapshot=null,selected=null,mutating=false,fetching=false,generation=0;
 const drafts=new Map();
-let report=null,reportGeneration=0;
+let report=null,reportGeneration=0,reportScenarioDate=null;
 function notify(message){$('notice').textContent=message;setTimeout(()=>{if($('notice').textContent===message)$('notice').textContent=''},3500)}
 function button(label,cls,fn){const b=el('button',label,cls);b.addEventListener('click',fn);return b}
 async function request(path,payload){const r=await fetch('/runtime/api/'+path,payload===undefined?{method:'GET',cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Runtime request failed');return data}
-function setButtons(){for(const id of ['scan','schedule','pause','retry','refresh'])$(id).disabled=mutating||!snapshot||(id==='schedule'&&!snapshot.schedulerEnabled)||(id==='pause'&&!snapshot.schedule.intervalMs);}
+function setButtons(){const s=snapshot?.scenario;$('scenario-advance').disabled=mutating||!s||s.stale||!s.canAdvance||!!snapshot.active;for(const id of ['scan','schedule','pause','retry','refresh'])$(id).disabled=mutating||!snapshot||(id==='schedule'&&!snapshot.schedulerEnabled)||(id==='pause'&&!snapshot.schedule.intervalMs);}
 async function mutate(path,payload){
- if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',execution_verified:'Simulator marker verified.',execution_uncertain:'Result uncertain. Inspect the execution receipt.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
+ if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',scenario_advanced:'New fictional workday loaded. Scan to refresh the queue.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',execution_verified:'Simulator marker verified.',execution_uncertain:'Result uncertain. Inspect the execution receipt.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
  catch(e){notify(e.message);}finally{mutating=false;setButtons()}
 }
 async function refresh(silent=false){
- if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt])!==JSON.stringify([snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt]);snapshot=data;if(changed)render();else setButtons();}}
+ if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt])!==JSON.stringify([snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt]);snapshot=data;if(changed)render();else setButtons();}}
  catch(e){if(!silent||!snapshot)notify(e.message);}finally{fetching=false}
 }
 function render(){
  if(!snapshot)return;
+ const scenario=snapshot.scenario;$('scenario-panel').hidden=!scenario;
+ if(scenario){const detail=$('scenario-detail');detail.replaceChildren(el('h3',scenario.date+' · '+scenario.title),el('p','Stage '+(scenario.stage+1)+' of '+scenario.total+' · fictional clock (UTC)','meta'));const events=el('ul');for(const e of scenario.events)events.append(el('li',e));detail.append(events,el('div',scenario.stale?'Previous worklist is stale. Scan this stage before reviewing tasks.':'Current stage scanned. Review tasks or advance to the next workday.','callout'));if(reportScenarioDate!==scenario.date){reportScenarioDate=scenario.date;$('report-date').value=scenario.date;loadReport();}}
  const scope=$('workspace').value;
  const queue=snapshot.queue.filter(t=>!scope||t.workspace===scope);
  if(!queue.some(t=>t.id===selected))selected=queue[0]?.id||null;
@@ -60,7 +62,7 @@ function render(){
    if(m.lastReview)b.append(el('p',(m.lastReview.priorEvidence?'Historical review — earlier evidence: ':'Last review: ')+m.lastReview.note,'callout'));
    if(m.followup){
     const f=m.followup;b.append(el('h4','Internal follow-up'),el('p',f.state.toUpperCase()+' · '+f.due+' (UTC) · '+f.deferrals+' postponement(s)','callout'),el('p','Internal reminder only, not a verified payer deadline. No message is sent.','meta'));
-    if(f.window.min!==f.window.max||f.due!==f.window.min){
+    if(!scenario?.stale&&(f.window.min!==f.window.max||f.due!==f.window.min)){
      const key=t.id+':followup:'+f.token;
      const dateLabel=el('label','New internal reminder date');dateLabel.htmlFor='followup-date';
      const date=el('input');date.type='date';date.id='followup-date';date.min=f.window.min;date.max=f.window.max;date.value=drafts.get(key+':date')||(f.due<f.window.min?f.window.min:f.due);date.addEventListener('input',()=>drafts.set(key+':date',date.value));
@@ -70,7 +72,8 @@ function render(){
    }
    const history=el('details');history.append(el('summary','Recent task history'));const list=el('ul');for(const e of m.recentHistory)list.append(el('li',e.at.slice(0,10)+' · '+e.event.replaceAll('_',' ')+' — '+e.note));history.append(list,el('p',m.qualification,'meta'));b.append(history);
   }
-  if(t.blocked||t.status==='awaiting_followup')b.append(el('p','Waiting for new source evidence. No external follow-up is performed.','callout'));
+  if(scenario?.stale)b.append(el('p','Scan this workday before taking action.','callout'));
+  else if(t.blocked||t.status==='awaiting_followup')b.append(el('p','Waiting for new source evidence. No external follow-up is performed.','callout'));
   else if(t.executionPending)b.append(el('p','Execution awaiting verification. Inspect Controlled execution before reviewing.','callout'));
   else if(t.status==='proposed'){
    const key=t.id+':'+t.reviewToken;const l=el('label','Review rationale (synthetic only)');l.htmlFor='rationale';const note=el('textarea');note.id='rationale';note.maxLength=500;note.rows=3;note.placeholder='Record why you approved or returned this proposal.';note.value=drafts.get(key)||'';note.addEventListener('input',()=>drafts.set(key,note.value));b.append(l,note);
@@ -83,11 +86,12 @@ function render(){
  const actionsLog=$('executions');actionsLog.replaceChildren();const executions=(snapshot.executions||[]).filter(j=>!scope||j.workspace===scope).slice().reverse();
  if(!executions.length)actionsLog.append(el('p','No simulator actions recorded. Approve a single-record proposal to record an investigation marker.','empty'));
  for(const j of executions){const row=el('div',null,'callout');const a=el('a',j.recordId);a.href='/portal/record/'+encodeURIComponent(j.recordId);row.append(el('strong',j.status==='verified'?'Verified marker':'Receipt verification required'),el('p',j.workspace+' · '+j.operationId,'meta'),a);
- if(j.status!=='verified'){const controls=el('div',null,'actions');controls.append(button('Check receipt','secondary',()=>mutate('execution-recover',{operationId:j.operationId,mode:'verify'})),button('Retry same approved marker','secondary',()=>mutate('execution-recover',{operationId:j.operationId,mode:'retry'})));row.append(controls);}else if(!j.reviewApplied)row.append(el('p','Historical receipt verified; current proposal left unchanged.','meta'));actionsLog.append(row);}
+ if(j.status!=='verified'&&!scenario?.stale){const controls=el('div',null,'actions');controls.append(button('Check receipt','secondary',()=>mutate('execution-recover',{operationId:j.operationId,mode:'verify'})),button('Retry same approved marker','secondary',()=>mutate('execution-recover',{operationId:j.operationId,mode:'retry'})));row.append(controls);}else if(!j.reviewApplied)row.append(el('p','Historical receipt verified; current proposal left unchanged.','meta'));actionsLog.append(row);}
  $('audit').replaceChildren();const logs=snapshot.audit.filter(a=>!scope||a.workspace===scope).slice().reverse();
  if(!logs.length)$('audit').append(el('p','Run a scan to create the first audit entries.','empty'));
  for(const a of logs){const row=el('div',null,'audit-row');const first=el('div',a.event.replaceAll('_',' '));first.append(el('small',a.at));const second=el('div',a.taskId);second.append(el('small',a.workspace+' · '+a.actor));row.append(first,second,el('div',a.note));$('audit').append(row)}
 }
+$('scenario-advance').addEventListener('click',()=>{if(snapshot?.scenario)mutate('scenario-advance',{stage:snapshot.scenario.stage});});
 $('workspace').addEventListener('change',()=>{selected=null;render();loadReport()});
 $('scan').addEventListener('click',()=>mutate('scan',{}));$('refresh').addEventListener('click',()=>refresh());
 $('schedule').addEventListener('click',()=>mutate('schedule',{minutes:Number($('interval').value)}));$('pause').addEventListener('click',()=>mutate('pause',{}));$('retry').addEventListener('click',()=>mutate('retry',{}));

@@ -214,3 +214,28 @@ modify a claim, operational task or policy. No real payer policies or provider
 contracts are encoded. This is a scenario regression suite, not measured
 real-world billing accuracy or a trained model. The tests include altered
 evidence and scope conflicts as well as the 24 named cases.
+
+## Version 0.9.0 — multi-day scenario replay
+
+Run `npm run scenario:serve` and open http://127.0.0.1:4174.
+This uses a separate local state file (`.runtime/scenario.json` plus its
+portal ledger) and a fictional UTC clock. The standard console remains
+unchanged. Replay mode uses manual scans, not the real-time scheduler.
+
+1. Scan the initial January 1 fictional worklist.
+2. Inspect, review or return proposals as appropriate.
+3. Click **Advance workday** to reveal the next scripted source snapshot.
+4. Scan again before reviewing, rescheduling or recording a marker.
+5. Repeat for January 2, 4 and 8. Stage progression is durable and sequential.
+
+The four snapshots introduce changed balances, a newly complete signature,
+new rejections, changing aging, source-paid statuses, removal from an
+unmatched list and urgent new work. They are scripted external source
+events, not agent-caused financial outcomes. The runtime preserves unchanged
+reviews, reopens changed evidence, retires missing tasks and retains audit
+history. No retirement is represented as money collected. The earlier queue
+is visibly stale after advancing, and action requests are blocked until a
+fresh scan. Source revision checks detect same-ID data revisions during a
+scan and after checkpoint restart. Portal markers validate against the
+current scenario snapshot. Scenario clocks are fictional and not payer
+deadlines or real operating dates.

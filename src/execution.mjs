@@ -40,8 +40,9 @@ async function perform(store,state,j,adapter,now,mode){
   return await finish(store,state,j,receipt,now);
  }catch{return await uncertain(store,state,j,now);}
 }
-export async function executeApproved({store,adapter,id,token,note,now}){
+export async function executeApproved({store,adapter,id,token,note,now,guard}){
  return store.exclusive(async()=>{
+  await guard?.();
   let state=await store.read();
   const task=state.work.tasks.find(t=>t.id===id);
   if(!canExecute(task)||state.work.audit.findLast(e=>e.taskId===id&&e.event==='proposal_created')?.id!==token)throw Error('Stale or unsupported proposal for execution');
@@ -56,9 +57,10 @@ export async function executeApproved({store,adapter,id,token,note,now}){
   return perform(store,state,j,adapter,now,'execute');
  });
 }
-export async function recoverExecution({store,adapter,operationId,mode,now}){
+export async function recoverExecution({store,adapter,operationId,mode,now,guard}){
  if(!['verify','retry'].includes(mode))throw Error('Invalid recovery mode');
  return store.exclusive(async()=>{
+  await guard?.();
   const state=await store.read(),j=(state.executions||[]).find(x=>x.operationId===operationId);
   if(!j)throw Error('Unknown execution');
   if(j.status==='verified')return {kind:'execution_verified',state};

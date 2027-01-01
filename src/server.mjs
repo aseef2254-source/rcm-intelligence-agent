@@ -6,14 +6,21 @@ import {servePortal} from './portal-server.mjs';
 import {RuntimeStore} from './runtime-store.mjs';
 import {HttpPortalAdapter} from './portal-adapter.mjs';
 import {serveRuntime} from './runtime-api.mjs';
+import {stageInfo} from './scenario.mjs';
 import {tick} from './runtime.mjs';
 const routes = { '/': ['../web/index.html','text/html'], '/app.mjs':['../web/app.mjs','text/javascript'], '/style.css':['../web/style.css','text/css'], '/src/engine.mjs':['./engine.mjs','text/javascript'], '/src/fixtures.mjs':['./fixtures.mjs','text/javascript'], '/src/discovery.mjs':['./discovery.mjs','text/javascript'] };
 const port=Number(process.env.PORT||4173);
-export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),portalStore=new RuntimeStore(store.path+'.portal.json'),enableScheduler=false,adapterFor=origin=>new HttpPortalAdapter(origin),now=()=>new Date().toISOString()}={}){
+export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),portalStore=new RuntimeStore(store.path+'.portal.json'),enableScheduler=false,scenarioMode=false,adapterFor=origin=>new HttpPortalAdapter(origin),now=()=>new Date().toISOString()}={}){
+ if(scenarioMode&&enableScheduler)throw Error('Scenario replay uses manual scans; scheduler disabled');
  const server=createServer(async (req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
-  if(await serveRuntime(req,res,path,{store,adapterFor,now,schedulerEnabled:enableScheduler}))return;
-  if(await servePortal(req,res,path,{store,portalStore,now}))return;
+  let effectiveNow=now,scenario=null;
+  if(scenarioMode&&(path.startsWith('/runtime/api/')||path.startsWith('/portal'))){
+   try{scenario=stageInfo((await portalStore.read()).scenarioStage??0);effectiveNow=()=>scenario.date+'T08:00:00.000Z';}
+   catch{res.writeHead(500);res.end('Scenario ledger unavailable');return;}
+  }
+  if(await serveRuntime(req,res,path,{store,adapterFor,now:effectiveNow,schedulerEnabled:enableScheduler,scenario,portalStore}))return;
+  if(await servePortal(req,res,path,{store,portalStore,now:effectiveNow,scenarioMode}))return;
   const entry=routes[path];
   if(req.method!=='GET'||!entry){res.writeHead(404);res.end('Not found');return;}
   try {const bytes=await readFile(new URL(entry[0],import.meta.url));res.writeHead(200,{'Content-Type':entry[1]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'"});res.end(bytes);}

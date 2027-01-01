@@ -91,3 +91,16 @@ are defined separately from the test expectations. The practice lab does not
 modify persistent task, follow-up, execution or portal ledgers. Example links
 in the task detail are gated by the original fixture fingerprint and are
 explicitly labeled as distinct fictional cases, not supplemental evidence.
+
+### Multi-day replay (v0.9)
+
+The scenario runner uses a separate persisted runtime and portal ledger. Four
+predefined source snapshots are derived from a durable sequential stage number.
+Advance requires a completed scan of the previous revision and no active
+checkpoint; it is an operator action, not the agent simulating payments.
+Runtime and portal locks are ordered runtime then portal for stage progression.
+Revision-aware adapters check the source revision before, during resume and
+after collection; mismatches reset partial results and retain the last
+completed queue. Stage guards are rechecked inside the runtime lock before
+review, follow-up or execution. Scenario timestamps are fixed to the selected
+fictional day, so scheduling is intentionally disabled.

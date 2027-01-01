@@ -29,6 +29,7 @@ export class HttpPortalAdapter{
   if(!r.ok||r.headers.get('x-rcm-simulation')!=='synthetic-v1')throw Error('Marker response not verified');
   return r.json();
  }
+ async readRevision(){const data=await this.get('/portal/api/worklist');if(typeof data.revision!=='string'||!/^demo-stage-[0-3]$/.test(data.revision))throw Error('Invalid source revision');return data.revision;}
  async listIds(){const data=await this.get('/portal/api/worklist');if(!Array.isArray(data.ids)||data.ids.length>1000)throw Error('Invalid worklist');return data.ids.map(exactRecordId);}
  async readRecord(id){const r=await this.get('/portal/api/records/'+exactRecordId(id));return validateRecord(r);}
 }

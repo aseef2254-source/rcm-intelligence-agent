@@ -67,3 +67,10 @@ text or uploaded claim files. Scope checks prevent a different practice,
 service, product or future observation from being treated as applicable
 evidence. This is not a tenant isolation system, payer verification service,
 clinical-documentation validator or release-to-bill control.
+
+Multi-day replay is explicitly enabled through a separate local runner.
+The only source changes are fixed, fictional scripted snapshots; arbitrary
+claim uploads, live credentials and real payer data are unsupported. Marker
+execution still requires approval and receipt verification and cannot
+modify billing fields. Stage guards reject stale action requests; source
+retirement or a fictional paid status is not proof of actual revenue recovery.

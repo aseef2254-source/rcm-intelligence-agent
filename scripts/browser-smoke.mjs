@@ -10,7 +10,7 @@ import {RuntimeStore} from '../src/runtime-store.mjs';
 import {BrowserPortalAdapter,readWorklist} from '../src/portal-adapter.mjs';
 const dir=await mkdtemp(join(tmpdir(),'rcm-e2e-'));
 const server=makeServer({store:new RuntimeStore(join(dir,'state.json')),enableScheduler:true,now:()=> '2027-01-01T08:00:00.000Z'});
-let browser;
+let browser,replayServer;
 try{
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
  const origin='http://127.0.0.1:'+server.address().port;
@@ -48,5 +48,20 @@ try{
  await page.getByText('EVD-023-03 · ledger · cited',{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ replayServer=makeServer({store:new RuntimeStore(join(dir,'replay.json')),scenarioMode:true});
+ await new Promise((resolve,reject)=>{replayServer.once('error',reject);replayServer.listen(0,'127.0.0.1',resolve)});
+ const replayOrigin='http://127.0.0.1:'+replayServer.address().port;
+ const replayPage=await browser.newPage({viewport:{width:1280,height:900}});replayPage.on('pageerror',e=>errors.push(e.message));
+ await replayPage.route('**/*',route=>new URL(route.request().url()).origin===replayOrigin?route.continue():route.abort());
+ await replayPage.goto(replayOrigin);await replayPage.getByRole('heading',{name:'Multi-day scenario replay'}).waitFor();
+ assert.ok(await replayPage.getByRole('button',{name:'Advance workday'}).isDisabled());
+ await replayPage.getByRole('button',{name:'Discover & scan'}).click();
+ await replayPage.waitForFunction(()=>!document.querySelector('#scenario-advance').disabled);
+ await replayPage.getByRole('button',{name:'Advance workday'}).click();
+ await replayPage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Previous worklist is stale'));
+ await replayPage.getByRole('button',{name:'Discover & scan'}).click();
+ await replayPage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Current stage scanned')&&document.querySelector('#queue').textContent.includes('SIM-113'));
+ await replayPage.reload();await replayPage.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('2027-01-02'));
+ await replayPage.setViewportSize({width:390,height:844});assert.ok(await replayPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);console.log('Real browser scan, review, persistence, workspace filter and mobile overflow passed.');
-}finally{await browser?.close();await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}
+}finally{await browser?.close();if(replayServer?.listening)await new Promise(resolve=>replayServer.close(resolve));await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}

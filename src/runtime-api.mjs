@@ -1,3 +1,4 @@
+import {advanceScenario,revisionFor} from './scenario.mjs';
 import {labResults} from './workflow-cases.mjs';
 import {configureSchedule,tick,retryFailed,reviewPersisted,reschedulePersisted} from './runtime.mjs';
 import {executeApproved,recoverExecution} from './execution.mjs';
@@ -21,10 +22,12 @@ function localOrigin(req){
  if(req.headers.host!=='127.0.0.1:'+port)throw error(403,'Only the local simulator origin is supported');
  return origin;
 }
-export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false}){
+export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore}){
  if(!path.startsWith('/runtime/api/'))return false;
  try{
-  const origin=localOrigin(req),status=async()=>({...summarize(await store.read(),now()),schedulerEnabled});
+  const origin=localOrigin(req),status=async()=>{const state=await store.read();return {...summarize(state,now()),schedulerEnabled,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
+  const guard=(!scenario)?undefined:async()=>{const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
+  const reviewGuard=(!scenario)?undefined:async()=>{await guard();if((await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
   if(req.method==='GET'&&path==='/runtime/api/lab'){json(res,200,{qualification:'Fictional practice cases only. No live data, payer-rule verification or execution.',cases:labResults()});return true;}
   if(req.method==='GET'&&path==='/runtime/api/sources'){json(res,200,{scope:'Directory only — not a policy decision',sources:PRIMARY_SOURCES});return true;}
@@ -37,24 +40,31 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   // Loopback is not authentication; reject cross-origin writes and non-JSON forms.
   if(req.headers.origin!==origin)throw error(403,'Same-origin request required');
   const data=await body(req);let kind;
-  if(path==='/runtime/api/scan'){
-   fields(data,[]);const result=await tick({store,adapter:adapterFor(origin),now:now(),force:true});kind=result.kind;
+  if(path==='/runtime/api/scenario-advance'){
+   fields(data,['stage']);if(!scenario)throw error(409,'Scenario replay mode is not enabled');
+   if(!Number.isSafeInteger(data.stage))throw error(400,'Current stage required');
+   try{scenario=await advanceScenario({store,portalStore,expectedStage:data.stage});}catch(e){throw error(409,e.message);}
+   now=()=>scenario.date+'T08:00:00.000Z';kind='scenario_advanced';
+  }else if(scenario&&['/runtime/api/review','/runtime/api/execute','/runtime/api/followup'].includes(path)&&(await store.read()).lastSourceRevision!==scenario.revision){throw error(409,'Scan the current scenario stage before reviewing or executing');
+  }else if(path==='/runtime/api/scan'){
+   fields(data,[]);const result=await tick({store,adapter:adapterFor(origin),now:now(),force:true,guard});kind=result.kind;
   }else if(path==='/runtime/api/review'){
    fields(data,['id','decision','note','reviewToken']);
    if(typeof data.id!=='string'||!['approve','return'].includes(data.decision)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500||!Number.isSafeInteger(data.reviewToken))throw error(400,'Task, review token, decision and synthetic rationale required');
-   await reviewPersisted(store,data.id,'Demo supervisor',data.decision,data.note,now(),data.reviewToken);kind='review_recorded';
+   await reviewPersisted(store,data.id,'Demo supervisor',data.decision,data.note,now(),data.reviewToken,reviewGuard);kind='review_recorded';
   }else if(path==='/runtime/api/execute'){
    fields(data,['id','note','reviewToken']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.reviewToken)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500)throw error(400,'Task, current proposal token and rationale required');
-   const result=await executeApproved({store,adapter:adapterFor(origin),id:data.id,token:data.reviewToken,note:data.note,now:now()});kind=result.kind;
+   const result=await executeApproved({store,adapter:adapterFor(origin),id:data.id,token:data.reviewToken,note:data.note,now:now(),guard:reviewGuard});kind=result.kind;
   }else if(path==='/runtime/api/execution-recover'){
    fields(data,['operationId','mode']);
    if(!operationIdValid(data.operationId)||!['verify','retry'].includes(data.mode))throw error(400,'Operation ID and recovery mode required');
-   const result=await recoverExecution({store,adapter:adapterFor(origin),operationId:data.operationId,mode:data.mode,now:now()});kind=result.kind;
+   if(scenario&&data.mode==='retry'&&(await store.read()).lastSourceRevision!==scenario.revision)throw error(409,'Scan the current scenario stage before retrying');
+   const result=await recoverExecution({store,adapter:adapterFor(origin),operationId:data.operationId,mode:data.mode,now:now(),guard:reviewGuard});kind=result.kind;
   }else if(path==='/runtime/api/followup'){
    fields(data,['id','due','note','token']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.token)||typeof data.due!=='string'||typeof data.note!=='string')throw error(400,'Task, date, rationale and follow-up token required');
-   try{await reschedulePersisted(store,data.id,data.due,data.note,data.token,now());}catch(e){if(/Invalid follow-up/.test(e.message))throw error(400,e.message);throw e;}
+   try{await reschedulePersisted(store,data.id,data.due,data.note,data.token,now(),reviewGuard);}catch(e){if(/Invalid follow-up/.test(e.message))throw error(400,e.message);throw e;}
    kind='followup_rescheduled';
   }else if(path==='/runtime/api/schedule'){
    fields(data,['minutes']);
