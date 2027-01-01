@@ -1,4 +1,4 @@
-RCM INTELLIGENCE AGENT 2.9 — FICTIONAL PRACTICE
+RCM INTELLIGENCE AGENT 3.0 — FICTIONAL PRACTICE
 ================================================
 
 This is a local prototype for learning the revenue-cycle agent workflow.

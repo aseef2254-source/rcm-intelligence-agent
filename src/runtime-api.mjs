@@ -1,3 +1,4 @@
+import {integrationReadiness} from './integration-readiness.mjs';
 import {applyWorkflowDecision} from './workflow-cycle.mjs';
 import {policyCases,investigatePolicy,acknowledgePolicyReview} from './policy-knowledge.mjs';
 import {adaptiveCases,runAdaptiveCase} from './adaptive-workflow.mjs';
@@ -35,8 +36,9 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   const origin=localOrigin(req);
   if(store.workspace&&/\/(lab|adaptive-cases?|policy-cases?|policy-review)$/.test(path))throw error(404,'Shared training lab is disabled in a client instance');
   const scoped=w=>{if(store.workspace&&w&&w!==store.workspace)throw error(403,'Client scope mismatch');return store.workspace||w||'';};
-  const status=async()=>{const state=await store.read(),summary=summarize(state,now(),advisoryMode,{sourceStale:!!scenario&&state.lastSourceRevision!==scenario.revision||!!attachment&&attachment.status().state!=='attached'});if(attachment){summary.queue=summary.queue.map(t=>({...t,canExecute:false}));summary.workflowCycle={...summary.workflowCycle,rows:summary.workflowCycle.rows.map(r=>({...r,actions:r.actions.filter(a=>a!=='approve_marker')}))};}return {...summary,attachment:attachment?.status()??null,schedulerEnabled,transport,advisoryMode,security:typeof securityStatus==='function'?securityStatus():securityStatus,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
-  const guard=async()=>{await accessGuard?.();if(attachment)attachment.adapter().check();if(!scenario)return;const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
+  const status=async()=>{const state=await store.read(),summary=summarize(state,now(),advisoryMode,{sourceStale:!!scenario&&state.lastSourceRevision!==scenario.revision||!!attachment&&attachment.status().state!=='attached'});if(attachment){summary.queue=summary.queue.map(t=>({...t,canExecute:false}));summary.workflowCycle={...summary.workflowCycle,rows:summary.workflowCycle.rows.map(r=>({...r,actions:r.actions.filter(a=>a!=='approve_marker')}))};}const browser=attachment?.status()??null,security=typeof securityStatus==='function'?securityStatus():securityStatus;return {...summary,attachment:browser,schedulerEnabled,transport,advisoryMode,security,readiness:security?integrationReadiness({workspace:store.workspace,security,attachment:browser,transport,schedulerEnabled,advisoryMode,sourceVerified:!!state.lastCompletedAt&&!state.active&&(!scenario||state.lastSourceRevision===scenario.revision)&&browser?.state==='attached'}):null,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
+  const runAdapter=()=>attachment?attachment.adapter(accessGuard):adapterFor(origin);
+  const guard=async()=>{await accessGuard?.();if(attachment)runAdapter().check();if(!scenario)return;const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
   const reviewGuard=async()=>{await guard();if(scenario&&(await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
   if(req.method==='GET'&&path==='/runtime/api/lab'){json(res,200,{qualification:'Fictional practice cases only. No live data, payer-rule verification or execution.',cases:labResults()});return true;}
@@ -64,7 +66,7 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   const data=await body(req);let kind;
   if(attachment){
    if(['/runtime/api/execute','/runtime/api/execution-recover','/runtime/api/schedule'].includes(path)||path==='/runtime/api/workflow-decision'&&data.decision==='approve_marker')throw error(403,'Attached browser rehearsal is read-only; no marker actions or scheduling');
-   if(['/runtime/api/browser-attach','/runtime/api/browser-detach'].includes(path)){fields(data,[]);try{await store.exclusive(async()=>{await accessGuard?.();if(path==='/runtime/api/browser-attach')await attachment.attach();else await attachment.detach();});}catch(e){throw error(409,e.message);}json(res,200,{kind:path==='/runtime/api/browser-attach'?'browser_attached':'browser_detached',...await status()});return true;}
+   if(['/runtime/api/browser-attach','/runtime/api/browser-detach'].includes(path)){fields(data,[]);try{await store.exclusive(async()=>{await accessGuard?.();if(path==='/runtime/api/browser-attach')await attachment.attach(accessGuard);else await attachment.detach();});}catch(e){throw error(409,e.message);}json(res,200,{kind:path==='/runtime/api/browser-attach'?'browser_attached':'browser_detached',...await status()});return true;}
    if(['/runtime/api/scan','/runtime/api/workload','/runtime/api/investigate','/runtime/api/review','/runtime/api/workflow-decision','/runtime/api/followup','/runtime/api/scenario-advance'].includes(path)&&attachment.status().state!=='attached')throw error(409,'Attach the authenticated fictional browser tab first');
   }
   if(store.workspace&&typeof data.id==='string'&&['review','execute','followup','investigate','workflow-decision'].some(action=>path==='/runtime/api/'+action)&&!(await store.read()).work.tasks.some(t=>t.id===data.id))throw error(404,'Task not found in this client instance');
@@ -79,17 +81,17 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    now=()=>scenario.date+'T08:00:00.000Z';kind='scenario_advanced';
   }else if(scenario&&['/runtime/api/review','/runtime/api/execute','/runtime/api/followup','/runtime/api/investigate','/runtime/api/workflow-decision'].includes(path)&&(await store.read()).lastSourceRevision!==scenario.revision){throw error(409,'Scan the current scenario stage before reviewing or executing');
   }else if(path==='/runtime/api/scan'){
-   fields(data,[]);const result=await tick({store,adapter:adapterFor(origin),now:now(),force:true,guard});kind=result.kind;
+   fields(data,[]);const result=await tick({store,adapter:runAdapter(),now:now(),force:true,guard});kind=result.kind;
   }else if(path==='/runtime/api/workload'){
    fields(data,['workspace','limit','strategy']);if(!validWorkspace(data.workspace??'')||!validCapacity(data.limit??12)||!validStrategy(data.strategy??'priority'))throw error(400,'Invalid simulated workload scope or limit');
-   const result=await runDailyWork({store,adapter:adapterFor(origin),now:now(),workspace:scoped(data.workspace),limit:data.limit??12,strategy:data.strategy??'priority',guard});kind=result.kind;
+   const result=await runDailyWork({store,adapter:runAdapter(),now:now(),workspace:scoped(data.workspace),limit:data.limit??12,strategy:data.strategy??'priority',guard});kind=result.kind;
   }else if(path==='/runtime/api/workflow-decision'){
    fields(data,['id','token','decision','note']);
-   try{const result=await applyWorkflowDecision({store,adapter:adapterFor(origin),id:data.id,token:data.token,decision:data.decision,note:data.note,now:now(),guard:reviewGuard,writeGuard:accessGuard??(()=>{}),actor});kind=result.kind;}catch(e){if(/Invalid workflow decision/.test(e.message))throw error(400,e.message);if(/Stale|ineligible|quality hold/i.test(e.message))throw error(409,'Workflow evidence or approval is no longer current; refresh before proceeding.');throw e;}
+   try{const result=await applyWorkflowDecision({store,adapter:runAdapter(),id:data.id,token:data.token,decision:data.decision,note:data.note,now:now(),guard:reviewGuard,writeGuard:accessGuard??(()=>{}),actor});kind=result.kind;}catch(e){if(/Invalid workflow decision/.test(e.message))throw error(400,e.message);if(/Stale|ineligible|quality hold/i.test(e.message))throw error(409,'Workflow evidence or approval is no longer current; refresh before proceeding.');throw e;}
   }else if(path==='/runtime/api/investigate'){
    fields(data,['id','investigationToken']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.investigationToken))throw error(400,'Task and current investigation token required');
-   try{const result=await investigatePersisted({store,adapter:adapterFor(origin),id:data.id,token:data.investigationToken,now:now(),transport:advisoryTransport,mode:advisoryMode,guard:reviewGuard});kind=result.kind;}
+   try{const result=await investigatePersisted({store,adapter:runAdapter(),id:data.id,token:data.investigationToken,now:now(),transport:advisoryTransport,mode:advisoryMode,guard:reviewGuard});kind=result.kind;}
    catch(e){throw error(409,/stale|active scan|receipt/i.test(e.message)?'Investigation source or task is no longer current; refresh and check evidence.':'Investigation did not produce a verified advisory result; no action was executed.');}
   }else if(path==='/runtime/api/review'){
    fields(data,['id','decision','note','reviewToken','feedback','feedbackPreferred']);
@@ -99,12 +101,12 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   }else if(path==='/runtime/api/execute'){
    fields(data,['id','note','reviewToken']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.reviewToken)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500)throw error(400,'Task, current proposal token and rationale required');
-   const result=await executeApproved({store,adapter:adapterFor(origin),id:data.id,token:data.reviewToken,note:data.note,now:now(),guard:reviewGuard});kind=result.kind;
+   const result=await executeApproved({store,adapter:runAdapter(),id:data.id,token:data.reviewToken,note:data.note,now:now(),guard:reviewGuard});kind=result.kind;
   }else if(path==='/runtime/api/execution-recover'){
    fields(data,['operationId','mode']);
    if(!operationIdValid(data.operationId)||!['verify','retry'].includes(data.mode))throw error(400,'Operation ID and recovery mode required');
    if(scenario&&data.mode==='retry'&&(await store.read()).lastSourceRevision!==scenario.revision)throw error(409,'Scan the current scenario stage before retrying');
-   const result=await recoverExecution({store,adapter:adapterFor(origin),operationId:data.operationId,mode:data.mode,now:now(),guard:reviewGuard});kind=result.kind;
+   const result=await recoverExecution({store,adapter:runAdapter(),operationId:data.operationId,mode:data.mode,now:now(),guard:reviewGuard});kind=result.kind;
   }else if(path==='/runtime/api/followup'){
    fields(data,['id','due','note','token']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.token)||typeof data.due!=='string'||typeof data.note!=='string')throw error(400,'Task, date, rationale and follow-up token required');

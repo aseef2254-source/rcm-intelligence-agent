@@ -14,7 +14,7 @@ async function mutate(path,payload){
  catch(e){notify(e.message);}finally{mutating=false;setButtons();if(snapshot){renderAttachment();renderPilotGuide();}}
 }
 async function refresh(silent=false){
- if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.attachment,data.security,data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt,data.prevention,data.operations,data.workflowCycle,data.workloadRuns,data.activeWorkload])!==JSON.stringify([snapshot?.attachment,snapshot?.security,snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt,snapshot?.prevention,snapshot?.operations,snapshot?.workflowCycle,snapshot?.workloadRuns,snapshot?.activeWorkload]);snapshot=data;if(changed){render();if(data.clientScope)loadReport();}else setButtons();}}
+ if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.attachment,data.security,data.readiness,data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt,data.prevention,data.operations,data.workflowCycle,data.workloadRuns,data.activeWorkload])!==JSON.stringify([snapshot?.attachment,snapshot?.security,snapshot?.readiness,snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt,snapshot?.prevention,snapshot?.operations,snapshot?.workflowCycle,snapshot?.workloadRuns,snapshot?.activeWorkload]);snapshot=data;if(changed){render();if(data.clientScope)loadReport();}else setButtons();}}
  catch(e){if(!silent||!snapshot)notify(e.message);}finally{fetching=false}
 }
 function render(){
@@ -288,7 +288,13 @@ $('policy-run').addEventListener('click',async()=>{
  const seq=++policyGeneration;$('policy-run').disabled=true;$('policy-result').textContent='Screening fictional documents…';
  try{const result=await request('policy-case?'+new URLSearchParams({id:$('policy-case').value}));if(seq===policyGeneration)showPolicy(result,seq);}catch(e){if(seq===policyGeneration)$('policy-result').textContent=e.message;}finally{if(seq===policyGeneration)$('policy-run').disabled=false;}
 });
-function renderAttachment(){const a=snapshot?.attachment;$('attachment-panel').hidden=!a;if(!a)return;$('attachment-state').textContent='Connection: '+a.state+(a.reason?' · '+a.reason:'')+' · Read-only';const supervisor=snapshot.security?.role==='supervisor';$('attach-browser').disabled=!supervisor||snapshot.security.stopped||a.state==='attached'||mutating;$('detach-browser').disabled=!supervisor||!['attached','blocked'].includes(a.state)||mutating;}
+function renderReadiness(){
+ const r=snapshot?.readiness;$('integration-readiness').hidden=!r;if(!r)return;
+ $('readiness-summary').textContent=r.localPilot==='verified-read-only-rehearsal'?'Local read-only rehearsal verified. No external connection is authorized.':'Local read-only rehearsal not yet verified. Real practice connections remain disabled.';
+ $('readiness-checks').replaceChildren(...r.tests.map(x=>el('p',(x.pass?'Passed · ':'Pending · ')+x.label,'meta')));
+ $('readiness-requirements').replaceChildren(...r.externalRequirements.map(x=>el('p','Not verified · '+x.label+' — '+x.evidence,'meta')));
+}
+function renderAttachment(){renderReadiness();const a=snapshot?.attachment;$('attachment-panel').hidden=!a;if(!a)return;$('attachment-state').textContent='Connection: '+a.state+(a.reason?' · '+a.reason:'')+' · Read-only';const supervisor=snapshot.security?.role==='supervisor';$('attach-browser').disabled=!supervisor||snapshot.security.stopped||a.state!=='waiting'||mutating;$('detach-browser').disabled=!supervisor||!['attached','blocked'].includes(a.state)||mutating;}
 $('attach-browser').addEventListener('click',()=>mutate('browser-attach',{}));
 $('detach-browser').addEventListener('click',()=>mutate('browser-detach',{}));
 function renderPilotGuide(){

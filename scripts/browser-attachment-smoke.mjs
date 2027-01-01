@@ -16,7 +16,7 @@ const keys=Object.fromEntries(['supervisor','operator','viewer'].map(r=>[r,rando
 const store=new RuntimeStore(join(dir,'state.json'),{workspace});
 const security=await SecurityGate.open({path:join(dir,'security.json'),workspace,keys});
 let controller,manual;
-const attachment={status:()=>controller?.status()??{state:'waiting',readOnly:true},attach:()=>controller.attach(),detach:()=>controller.detach(),adapter:()=>controller.adapter()};
+const attachment={status:()=>controller?.status()??{state:'waiting',readOnly:true},attach:authority=>controller.attach(authority),detach:()=>controller.detach(),adapter:guard=>controller.adapter(guard)};
 const server=makeServer({store,security,attachment,transport:'attached-readonly',adapterFor:()=>attachment.adapter(),scenarioMode:true,portalLayout:'adaptive'});
 try{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -38,10 +38,11 @@ try{
  await page.getByRole('heading',{name:'Billing worklist'}).waitFor();
  await ok(post('/runtime/api/browser-attach'));
  assert.equal(controller.status().state,'attached');
+ assert.equal(controller.status().authorization,'supervisor-session-bound');
  for(const section of ['filing','claims','coverage','payments'])assert.ok(navigations.includes('/portal/worklist/'+section),'must click visible section '+section);
  assert.ok(navigations.includes('/portal/worklist/claims/all/page/2'),'must visit second page');
  const run=await ok(post('/runtime/api/workload',{workspace,strategy:'portfolio',limit:12}));
- assert.equal(run.kind,'workload_completed');assert.equal(run.queue.length,5);assert.ok(run.queue.every(q=>q.workspace===workspace&&!q.canExecute));assert.equal(run.executions.length,0);
+ assert.equal(run.kind,'workload_completed');assert.equal(run.queue.length,5);assert.ok(run.queue.every(q=>q.workspace===workspace&&!q.canExecute));assert.equal(run.executions.length,0);assert.equal(run.readiness.localPilot,'verified-read-only-rehearsal');assert.equal(run.readiness.externalAccessAllowed,false);
  assert.ok(run.workflowCycle.rows.every(r=>!r.actions.includes('approve_marker')));
  assert.equal((await post('/runtime/api/execute',{})).status,403);
  await ok(post('/runtime/api/scenario-advance',{stage:0}));
@@ -68,10 +69,17 @@ try{
  await page.goto(origin+'/portal');
  await ok(post('/runtime/api/browser-attach'));
  assert.equal(controller.status().state,'attached');
+ // Revoking the supervisor's arm generation invalidates the existing CDP lease,
+ // even if the viewer remains signed in. Re-arm alone must not revive it.
+ await ok(post('/security/stop'));assert.equal(controller.status().state,'blocked');
+ await ok(post('/security/resume'));assert.equal(controller.status().state,'blocked');
+ assert.equal((await post('/runtime/api/browser-attach')).status,409);
+ await ok(post('/runtime/api/browser-detach'));await page.goto(origin+'/portal');
+ await ok(post('/runtime/api/browser-attach'));assert.equal(controller.status().authorization,'supervisor-session-bound');
  // Revoke only the attached human session. No re-authentication or new page.
  for(const [id,s] of security.sessions)if(s.role==='viewer')security.sessions.delete(id);
  const expired=await ok(post('/runtime/api/scan'));assert.notEqual(expired.kind,'completed');assert.equal(controller.status().state,'blocked');
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-2');
  await ok(post('/runtime/api/browser-detach'));assert.equal(controller.status().state,'waiting');
- console.log('PASS existing signed-in fictional Chromium attachment, all billing sections, paginated and filtered views, explicit recovery, write block, session expiry and detach');
+ console.log('PASS existing signed-in fictional Chromium attachment, all billing sections, paginated and filtered views, explicit recovery, supervisor revocation, write block, session expiry and detach');
 }finally{await manual?.close().catch(()=>{});await controller?.close();await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});}

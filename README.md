@@ -1,10 +1,14 @@
 # RCM Intelligence Agent
 
-**Version 2.9.0 — paginated worklists, filter recovery and verified navigation**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 3.0.0 — integration-readiness gate and session-bound read-only browser**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
 
-## Browser-session attachment rehearsal (v2.9)
+## Integration readiness (v3.0)
+
+The secure console reports measured local rehearsal checks and separately lists unverified external prerequisites. No status, checkbox or config can enable external access in this release. The browser authority is bound to the supervisor session and arm generation, and requests also check the initiating user session. Stop, expiry or logout invalidate the attachment. See [integration readiness and vendor approval](docs/INTEGRATION_READINESS.md).
+
+## Browser-session attachment rehearsal (v3.0)
 
 New opt-in `node scripts/pilot.mjs --attach` uses a separately launched, temporary Chromium profile rather than a fresh automation page or any existing personal Chrome session. Sign in manually as Viewer in the dedicated window, open its fictional billing portal, then arm and attach from the Supervisor console. The agent attaches using Chromium DevTools Protocol to that exact already-open tab and uses its authenticated session to recognize the local fictional billing home, click through four worklists, clear supported filters, visit every page, reconcile counts and revisions, and verify record details. See [billing navigation](docs/BILLING_NAVIGATION.md). It does not receive login credentials, write portal records, perform unattended scheduled work, or attach to live SimplePractice. Unexpected navigation, session expiry or additional tabs block further reads. See [Browser attachment guide](docs/BROWSER_ATTACHMENT.md).
 

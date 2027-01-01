@@ -77,7 +77,7 @@ try{
    catch{throw Error('Optional browser transport needs Playwright and Chromium installed. Use the default offline launcher instead, or follow the setup guide.');}
   }
   let adapter;
-  const attachedControl=options.attach?{status:()=>attachment?.status()??{state:'waiting',readOnly:true},adapter:()=>{if(!attachment)throw Error('Dedicated browser not ready');return attachment.adapter();},attach:()=>attachment.attach(),detach:()=>attachment.detach()}:null;
+  const attachedControl=options.attach?{status:()=>attachment?.status()??{state:'waiting',readOnly:true},adapter:guard=>{if(!attachment)throw Error('Dedicated browser not ready');return attachment.adapter(guard);},attach:authority=>attachment.attach(authority),detach:()=>attachment.detach()}:null;
   server=makeServer({store,security,attachment:attachedControl,scenarioMode,enableScheduler:!scenarioMode&&!options.attach,portalLayout:options.browser||options.attach?'adaptive':'classic',transport:options.attach?'attached-readonly':options.browser?'browser-ui':'local-api',...(options.attach?{adapterFor:()=>attachedControl.adapter()}:options.browser?{adapterFor:()=>{if(!adapter)throw Error('Browser transport not ready');return adapter;}}:{})});
   await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
   const url='http://127.0.0.1:'+server.address().port;
@@ -88,7 +88,7 @@ try{
   }
   // Fresh random role keys are displayed only in the local terminal; they are
   // not saved in any file, URL, browser history, package, or status response.
-  console.log('\nREADY — RCM Intelligence Agent 2.9 (FICTIONAL DATA ONLY)');
+  console.log('\nREADY — RCM Intelligence Agent 3.0 (FICTIONAL DATA ONLY)');
   console.log('Open: '+url+'\nPractice: '+workspace+'\nMode: '+options.mode+'\nTransport: '+(options.attach?'Dedicated manually authenticated Chromium (read-only attach)':browser?'Restricted Chromium browser':'Local simulator API')+'\nState: stopped until supervisor resumes.');
   console.log('\nChoose Supervisor on the sign-in screen and paste this temporary fictional key:\nSupervisor key: '+keys.supervisor);
   console.log('Operator key: '+keys.operator+'\nViewer key: '+keys.viewer+'\nKeep these only in this local terminal. Do not share or use client passwords. New keys on every launch.');

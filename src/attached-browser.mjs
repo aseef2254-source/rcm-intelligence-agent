@@ -23,23 +23,37 @@ export function allowedAttachedRequest(origin,url,method,expected,isMain){
  try{const u=new URL(url);return u.origin===origin&&!u.search&&!u.hash&&!u.username&&!u.password&&isBillingPath(u.pathname);}catch{return false;}
 }
 export class AttachedReadOnlyPage{
- constructor(origin,page,workspace){
+ constructor(origin,page,workspace,authority){
+  if(typeof authority!=='function')throw Error('Supervisor attachment authorization required');
+  this.authority=authority;this.operationGuard=null;
   this.origin=simulatorOrigin(origin);this.page=page;this.workspace=workspace;
   this.current=this.origin+'/portal';this.expected=null;this.reason=null;this.active=false;this.catalog=null;
   this.onClose=()=>this.fail('Browser tab closed or crashed');
   this.onNavigation=frame=>{if(frame===page.mainFrame()&&frame.url()!==this.expected)this.fail('Unexpected tab navigation');};
   this.onPage=p=>{if(p!==page)this.fail('Additional tab opened; detach and explicitly reconnect');};
   this.route=async route=>{
+   try{this.checkAuthority();}catch{return route.abort();}
    const r=route.request();let main=false;try{main=r.isNavigationRequest()&&r.frame()===page.mainFrame();}catch{}
    if(this.reason||!allowedAttachedRequest(this.origin,r.url(),r.method(),this.expected,main)){this.fail('Unexpected browser request blocked');return route.abort();}
    return route.continue();
   };
  }
  fail(reason){this.reason??=reason;this.active=false;}
+ checkAuthority(){
+  if(this.reason)throw Error(this.reason);
+  try{this.authority();this.operationGuard?.();}catch{this.fail('Browser authorization expired or revoked; detach and reconnect');throw Error(this.reason);}
+ }
+ async withOperation(guard,action){
+  if(typeof guard!=='function'||this.operationGuard)throw Error('Browser operation authorization unavailable or busy');
+  this.operationGuard=guard;
+  try{this.checkAuthority();return await action();}finally{this.operationGuard=null;}
+ }
  check(){
+  this.checkAuthority();
   if(this.reason||!this.active||this.page.isClosed()||this.page.url()!==this.current){this.fail('Attached browser tab unavailable or changed');throw Error(this.reason);}
  }
  async start(){
+  this.checkAuthority();
   if(this.page.url()!==this.current||this.page.isClosed())throw Error('Open the authenticated fictional billing worklist first');
   this.page.setDefaultTimeout(6000);this.page.setDefaultNavigationTimeout(6000);
   await this.page.route('**/*',this.route);
@@ -63,9 +77,9 @@ export class AttachedReadOnlyPage{
   finally{this.expected=null;}
  }
  async click(path,link){
-  await this.navigate(path,async()=>{await link.scrollIntoViewIfNeeded();const [response]=await Promise.all([this.page.waitForResponse(r=>r.url()===this.origin+path&&r.request().isNavigationRequest()),link.click()]);return response;});
+  await this.navigate(path,async()=>{await link.scrollIntoViewIfNeeded();this.checkAuthority();const [response]=await Promise.all([this.page.waitForResponse(r=>r.url()===this.origin+path&&r.request().isNavigationRequest()),link.click()]);return response;});
  }
- async contextOnPage(){return screenContext(this.page,new URL(this.current).pathname,this.workspace);}
+ async contextOnPage(){this.checkAuthority();return screenContext(this.page,new URL(this.current).pathname,this.workspace);}
  async onWorklist(){
   this.check();
   if(this.current!==this.origin+'/portal'){
@@ -175,22 +189,29 @@ export async function launchAttachBrowser({chromium,origin,workspace,headlessTes
   for(let i=0;i<100;i++){if(failed||child.exitCode!==null)throw Error('Dedicated Chromium could not start');try{endpoint=parseDevToolsPort(await readFile(join(profile,'DevToolsActivePort'),'utf8'));break;}catch(e){if(e.code!=='ENOENT')throw e;}await sleep(100);}
   if(!endpoint)throw Error('Dedicated Chromium handshake unavailable');
   const reset=async()=>{await reader?.stop();reader=null;await connection?.close().catch(()=>{});connection=null;};
+  const status=()=>{if(reader?.active)try{reader.checkAuthority();}catch{}return {state:closed?'closed':busy?'connecting':reader?.active?'attached':reader?'blocked':'waiting',reason:reader?.reason??null,readOnly:true,authorization:reader?.active?'supervisor-session-bound':'not-active'};};
   return {
-   status:()=>({state:closed?'closed':busy?'connecting':reader?.active?'attached':reader?'blocked':'waiting',reason:reader?.reason??null,readOnly:true}),
-   adapter(){if(!reader||!reader.active)throw Object.assign(Error('Attach the authenticated fictional browser tab first'),{status:409});return reader;},
-   async attach(){
-    if(busy||closed||reader?.active)throw Error('Browser attachment unavailable or already connected');
+   status,
+   adapter(guard){
+    if(!reader||status().state!=='attached')throw Object.assign(Error('Attach the authenticated fictional browser tab first'),{status:409});
+    if(typeof guard!=='function'){if(headlessTest)return reader;throw Error('Browser operation authorization required');}
+    const bound=reader;
+    return {check:()=>bound.check(),readRevision:()=>bound.withOperation(guard,()=>bound.readRevision()),listIds:()=>bound.withOperation(guard,()=>bound.listIds()),readRecord:id=>bound.withOperation(guard,()=>bound.readRecord(id))};
+   },
+   async attach(authority){
+    if(typeof authority!=='function')throw Error('Supervisor attachment authorization required');authority();
+    if(busy||closed||reader)throw Error('Browser attachment unavailable; detach any previous connection first');
     busy=true;
     try{
      await reset();connection=await chromium.connectOverCDP(endpoint,{timeout:6000});
      const contexts=connection.contexts(),pages=contexts.flatMap(c=>c.pages());
      if(contexts.length!==1||pages.length!==1||pages[0].url()!==origin+'/portal')throw Error('Open the fictional billing worklist in the dedicated browser; keep exactly one tab');
-     reader=new AttachedReadOnlyPage(origin,pages[0],workspace);connection.on('disconnected',()=>reader?.fail('Dedicated browser disconnected'));await reader.start();
-     return this.status();
+     reader=new AttachedReadOnlyPage(origin,pages[0],workspace,authority);connection.on('disconnected',()=>reader?.fail('Dedicated browser disconnected'));await reader.start();
+     return status();
     }catch(e){await reset();throw Error('Attach refused: sign in to the dedicated fictional browser and open its billing worklist in one tab');}
     finally{busy=false;}
    },
-   async detach(){if(busy)throw Error('Attachment change already in progress');busy=true;try{await reset();}finally{busy=false;}return this.status();},
+   async detach(){if(busy)throw Error('Attachment change already in progress');busy=true;try{await reset();}finally{busy=false;}return status();},
    close:cleanup,
    // Test harness only: no endpoint exposed to the console or normal launcher.
    ...(headlessTest?{testEndpoint:endpoint}:{})

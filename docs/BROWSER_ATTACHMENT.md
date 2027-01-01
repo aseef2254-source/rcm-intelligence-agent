@@ -1,4 +1,4 @@
-# Manually authenticated browser attachment — v2.9
+# Manually authenticated browser attachment — v3.0
 
 This rehearsal connects the agent to a tab that is **already open and signed into the fictional portal**, rather than having the agent create a fresh automation page or inject an internal portal access key. The real browser transport uses Chromium DevTools Protocol. This is not integration with an existing personal Chrome profile, SimplePractice, TherapyNotes, BestNotes or any payer system.
 
@@ -21,7 +21,7 @@ Choose Practice A and replay, or Practice B. A dedicated Chromium window will op
 
 ## Fail closed
 
-Attachment only accepts the launcher-owned, single-tab fictional worklist on its specific loopback origin. A login screen, another URL, extra tab, expired session, failed page, record identity mismatch or unexpected network request causes the agent to refuse attachment or block further activity. The agent does not automatically reauthenticate, switch tabs or find a different browser. A supervisor must deliberately detach and reattach after restoring the fictional worklist; if the dedicated window closed, restart the launcher. A browser interruption can leave a local scan retry checkpoint: explicitly retry it once the browser is available. Previously published work is not replaced by partial scans.
+Attachment only accepts the launcher-owned, single-tab fictional worklist on its specific loopback origin. A login screen, another URL, extra tab, expired session, failed page, record identity mismatch or unexpected network request causes the agent to refuse attachment or block further activity. The agent does not automatically reauthenticate, switch tabs or find a different browser. A supervisor must deliberately detach and reattach after restoring the fictional worklist; supervisor logout, session expiry, or emergency stop also invalidate the authorization, and re-arming alone cannot restore it; if the dedicated window closed, restart the launcher. A browser interruption can leave a local scan retry checkpoint: explicitly retry it once the browser is available. Previously published work is not replaced by partial scans.
 
 ## Limits
 

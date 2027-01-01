@@ -18,13 +18,13 @@ test('dedicated endpoint handshake and exact read-only path allowlist',()=>{
 });
 test('changed or closed tab latches failure without reopening it',()=>{
  let url=origin+'/portal';const page={url:()=>url,isClosed:()=>false};
- const a=new AttachedReadOnlyPage(origin,page,'Demo Practice A');a.active=true;a.check();url='https://example.invalid';assert.throws(()=>a.check(),/changed/);url=origin+'/portal';assert.throws(()=>a.check(),/changed/);assert.equal(a.active,false);assert.equal(a.recordMarker,undefined);
+ const a=new AttachedReadOnlyPage(origin,page,'Demo Practice A',()=>{});a.active=true;a.check();url='https://example.invalid';assert.throws(()=>a.check(),/changed/);url=origin+'/portal';assert.throws(()=>a.check(),/changed/);assert.equal(a.active,false);assert.equal(a.recordMarker,undefined);
 });
 test('attachment management is supervisor only; markers and scheduling disabled in every layer',async t=>{
  const dir=await mkdtemp(join(tmpdir(),'rcm-attached-api-')),workspace='Demo Practice A';
  const store=new RuntimeStore(join(dir,'state.json'),{workspace}),keys={supervisor:'1'.repeat(64),operator:'2'.repeat(64),viewer:'3'.repeat(64)};
  const security=await SecurityGate.open({path:join(dir,'security.json'),workspace,keys});
- let attached=false;const attachment={status:()=>({state:attached?'attached':'waiting',readOnly:true}),attach:async()=>{attached=true;},detach:async()=>{attached=false;},adapter:()=>({check(){}})};
+ let attached=false,authority;const attachment={status:()=>({state:attached?'attached':'waiting',readOnly:true}),attach:async guard=>{guard();authority=guard;attached=true;},detach:async()=>{attached=false;},adapter:()=>({check(){}})};
  const server=makeServer({store,security,attachment,transport:'attached-readonly',adapterFor:()=>attachment.adapter(),scenarioMode:true});
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));t.after(async()=>{await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});});
  const base='http://127.0.0.1:'+server.address().port;
@@ -34,9 +34,11 @@ test('attachment management is supervisor only; markers and scheduling disabled 
  assert.equal((await post('/runtime/api/scan',{},admin)).status,409);
  assert.equal((await post('/runtime/api/browser-attach',{},operator)).status,403);
  assert.equal((await post('/runtime/api/browser-attach',{endpoint:'http://127.0.0.1:9222'},admin)).status,400);
- assert.equal((await post('/runtime/api/browser-attach',{},admin)).status,200);
+ const attachedResponse=await post('/runtime/api/browser-attach',{},admin);assert.equal(attachedResponse.status,200);const result=await attachedResponse.json();assert.equal(result.readiness.externalAccessAllowed,false);assert.equal(result.readiness.productionReady,false);authority();
+ assert.equal((await post('/runtime/api/readiness',{externalAccessAllowed:true},admin)).status,403);
  for(const [path,data] of [['execute',{}],['execution-recover',{}],['schedule',{}],['workflow-decision',{decision:'approve_marker'}]])assert.equal((await post('/runtime/api/'+path,data,admin)).status,403);
  assert.equal((await post('/portal/api/markers',{},'',{'X-RCM-Agent':security.internalToken})).status,403);
- assert.equal((await post('/security/stop',{},admin)).status,200);
+ assert.equal((await post('/security/stop',{},admin)).status,200);assert.throws(authority,/Emergency stop/);
+ assert.equal((await post('/security/resume',{},admin)).status,200);assert.throws(authority,/authorization changed/);
  assert.equal((await post('/runtime/api/browser-detach',{},admin)).status,200);assert.equal(attached,false);
 });
