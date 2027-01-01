@@ -86,3 +86,18 @@ test('report API exposes date-scoped counts and primary-source directory, reject
  assert.equal((await app.get('report?date=2027-01-01&unknown=x')).status,400);
  const sources=await (await app.get('sources')).json();assert.equal(sources.sources.length,5);
 });
+test('follow-up API persists reschedule with rationale, rejects stale token and invalid date',async t=>{
+ const {start}=await local(t);let app=await start();
+ let data=await (await app.post('scan')).json();const task=data.queue.find(t=>t.blocked);
+ const token=task.memory.followup.token;
+ assert.equal((await app.post('followup',{id:task.id,due:'2027-02-30',note:'Demo reason',token})).status,400);
+ assert.equal((await app.post('followup',{id:task.id,due:'2027-01-04',note:'',token})).status,400);
+ assert.equal((await app.post('followup',{id:task.id,due:'2027-01-04',note:'Sample',token,sendMessage:true})).status,400);
+ assert.equal((await app.post('followup',{id:task.id,due:'2027-01-04',note:'Demo reason',token})).status,200);
+ assert.equal((await app.post('followup',{id:task.id,due:'2027-01-05',note:'Old token',token})).status,409);
+ await app.close();app=await start();
+ data=await (await app.get('status')).json();const f=data.queue.find(t=>t.id===task.id).memory.followup;
+ assert.equal(f.due,'2027-01-04');assert.equal(f.deferrals,1);
+ const report=await (await app.get('report?date=2027-01-01')).json();
+ assert.equal(report.activity.followupsScheduled,1);assert.equal(report.activity.followupsRescheduled,1);
+});

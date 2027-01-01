@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {discover,validateRecord} from './discovery.mjs';
 import {rank,scan,review} from './engine.mjs';
+import {ensureFollowups,closeFollowup,rescheduleFollowup} from './followup.mjs';
 
 const ID=/^SIM-[0-9]{3,6}$/;
 const intervalMin=60_000;
@@ -19,7 +20,9 @@ export function reconcileWork(previous,records,today,now){
  for(const t of fresh)if(!sameEvidence(existing.get(t.id),t))audit.push(event(t,existing.has(t.id)?'source_changed':'source_discovered',t.title,now,audit.length+1));
  for(const t of previous.tasks)if(!newIds.has(t.id))audit.push(event(t,'source_retired','No longer present in the synthetic worklist',now,audit.length+1));
  // A complete snapshot is required before changing the reviewed worklist.
- return scan({tasks,audit},today,undefined,now);
+ let work={tasks,audit};
+ for(const old of previous.tasks){const current=fresh.find(t=>t.id===old.id);if(!current||!sameEvidence(old,current))work=closeFollowup(work,old,now,current?'source evidence changed':'source retired');}
+ return ensureFollowups(scan(work,today,undefined,now),now);
 }
 export function configureSchedule(state,intervalMs,now=clock()){
  now=iso(now);
@@ -97,5 +100,9 @@ export async function reviewPersisted(store,id,actor,decision,note,now=clock(),e
   if(expectedProposalId!==undefined){const latest=state.work.audit.findLast(e=>e.taskId===id&&e.event==='proposal_created');if(latest?.id!==expectedProposalId)throw Error('Stale proposal: reload before reviewing');}
   let work=review(state.work,id,actor,decision,note,iso(now));
   if(decision==='return')work={...work,tasks:work.tasks.map(t=>t.id===id?{...t,status:'awaiting_followup'}:t)};
-  const next={...state,work};await store.write(next);return next;});
+  const next={...state,work:ensureFollowups(work,iso(now))};await store.write(next);return next;});
+}
+
+export async function reschedulePersisted(store,id,due,note,token,now=clock()){
+ return store.exclusive(async()=>{const state=await store.read();const work=rescheduleFollowup(state.work,id,due,note,token,iso(now));const next={...state,work};await store.write(next);return next;});
 }

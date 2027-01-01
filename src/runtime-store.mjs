@@ -2,10 +2,12 @@
 import { mkdir, readFile, open, rename, unlink } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import {validFollowup,needsFollowup} from './followup.mjs';
 const FORMAT=1;
 export function emptyRuntime(){return {format:FORMAT,work:{tasks:[],audit:[]},active:null,runs:[],schedule:{intervalMs:null,nextRunAt:null},lastCompletedAt:null};}
 function check(state){
  if(!state||state.format!==FORMAT||!Array.isArray(state.work?.tasks)||!Array.isArray(state.work?.audit)||!Array.isArray(state.runs)||!state.schedule||state.work.tasks.some(t=>t.synthetic!==true))throw Error('Invalid synthetic runtime snapshot');
+ if(state.work.tasks.some(t=>t.followup!==undefined&&(!validFollowup(t.followup)||!needsFollowup(t)||!state.work.audit.some(e=>e.id===t.followup.token&&e.taskId===t.id&&e.workspace===t.workspace&&['followup_scheduled','followup_rescheduled'].includes(e.event)&&e.due===t.followup.due))))throw Error('Invalid follow-up snapshot');
  if(state.active&&(!Array.isArray(state.active.ids)||!Array.isArray(state.active.records)))throw Error('Invalid run checkpoint');
  return state;
 }

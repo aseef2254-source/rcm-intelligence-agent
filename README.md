@@ -131,3 +131,27 @@ remains in the ignored runtime file.
   synthetic fixtures and guardrails, not real-world clinical, billing or model
   accuracy. No model API call, actual payer verification or external action
   is required to run the demo. The optional advisory model remains mock-tested.
+
+## Version 0.6.0 — follow-up memory
+
+- Blocked dependencies and returned reviews create a persistent **internal**
+  reminder automatically, normally two UTC days ahead. This is a demo
+  operational default, not a payer requirement. The reminder is capped at
+  the source deadline when one is present; an expired deadline escalates today.
+- Due and overdue reminders increase queue priority (without removing P0
+  source urgency). Unchanged source data never creates another proposal or
+  resets the reminder. The agent does not call, email, submit or post payments.
+- Inspect a task's memory: previous review rationale, proposal count, recent
+  history, reminder status and postponements. Historical reviews are labeled
+  when source evidence changes. Changes or retirement close the reminder
+  without implying claim resolution; changed blocked evidence gets a new one.
+- For simulated work, change a reminder from the task detail with a reason.
+  Stale reminder tokens are rejected. Dates must be within today and the
+  earlier of 30 days or the source deadline (today if expired).
+- Daily operational reports distinguish scheduled, rescheduled and closed
+  reminders from actual resolutions, and show the current due/overdue count.
+- Existing v0.5 runtime files remain readable; missing reminders are created
+  on the next completed scan. The full audit remains local, with the latest
+  12 per-task events shown on open tasks. This is deterministic workflow
+  memory, not a trained model, continuous unattended cloud worker or a
+  production patient-level database.

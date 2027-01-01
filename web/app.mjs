@@ -10,7 +10,7 @@ function button(label,cls,fn){const b=el('button',label,cls);b.addEventListener(
 async function request(path,payload){const r=await fetch('/runtime/api/'+path,payload===undefined?{method:'GET',cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Runtime request failed');return data}
 function setButtons(){for(const id of ['scan','schedule','pause','retry','refresh'])$(id).disabled=mutating||!snapshot||(id==='schedule'&&!snapshot.schedulerEnabled)||(id==='pause'&&!snapshot.schedule.intervalMs);}
 async function mutate(path,payload){
- if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
+ if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
  catch(e){notify(e.message);}finally{mutating=false;setButtons()}
 }
 async function refresh(silent=false){
@@ -41,11 +41,11 @@ function render(){
  for(const t of queue){
   const b=button('','task',()=>{selected=t.id;render()});b.setAttribute('aria-pressed',String(selected===t.id));
   const top=el('div',null,'task-top');top.append(el('span',t.title,'task-title'),el('span',t.priority,'priority '+t.priority));
-  const meta=el('div',null,'meta');meta.append(el('span',t.workspace+' · '+t.id),el('span',t.blocked?'Blocked':t.status==='proposed'?'Awaiting review':t.status==='awaiting_followup'?'Waiting for evidence':t.exposure?money(t.exposure):'Open'));
+  const meta=el('div',null,'meta');meta.append(el('span',t.workspace+' · '+t.id),el('span',t.memory?.followup?('Follow-up '+t.memory.followup.state+' · '+t.memory.followup.due):t.blocked?'Blocked':t.status==='proposed'?'Awaiting review':t.status==='awaiting_followup'?'Waiting for evidence':t.exposure?money(t.exposure):'Open'));
   b.append(top,meta);$('queue').append(b);
  }
  // Preserve in-progress text while polling. Never overwrite the supervisor's draft.
- const focused=document.activeElement?.id==='rationale';
+ const focused=['rationale','followup-date','followup-note'].includes(document.activeElement?.id)?document.activeElement.id:null;
  $('detail').replaceChildren();const t=queue.find(t=>t.id===selected);
  if(!t)$('detail').append(el('p','Select a task to inspect its recommendation.','empty'));
  else{
@@ -54,13 +54,28 @@ function render(){
   if(t.evidence?.length){b.append(el('h4','Source records'));const links=el('div',null,'source-links');for(const e of t.evidence){const a=el('a',e.recordId);a.href='/portal/record/'+encodeURIComponent(e.recordId);links.append(a);}b.append(links);}
   b.append(el('h4','Proposed next action'),el('div',t.recommendation,'callout'),el('p','Evidence: '+t.evidenceStatus,'meta'));
   if(t.brief){b.append(el('h4','Root-cause hypothesis'),el('p',t.brief.hypothesis));const findings=el('div',null,'brief-facts');for(const fact of t.brief.sourceFacts){const row=el('div',null,'brief-fact');row.append(el('strong',fact.recordId));const ul=el('ul');for(const obs of fact.observations)ul.append(el('li',obs.name+': '+String(obs.value).replaceAll('_',' ')));row.append(ul);findings.append(row);}b.append(el('h4','Observed source facts'),findings,el('h4','Investigation checklist'));const steps=el('ol');for(const step of t.brief.investigate)steps.append(el('li',step));b.append(steps,el('h4','Prevent recurrence'),el('div',t.brief.prevention.join(' '),'callout'),el('h4','Payer policy — unverified'),el('p',t.brief.policy.message),el('p','Missing scope: '+t.brief.policy.missingScope.join(', '),'meta'));}
+  if(t.memory){
+   const m=t.memory;b.append(el('h4','Task memory'),el('p',m.proposalCount+' proposal(s) · '+m.historyCount+' recorded events','meta'));
+   if(m.lastReview)b.append(el('p',(m.lastReview.priorEvidence?'Historical review — earlier evidence: ':'Last review: ')+m.lastReview.note,'callout'));
+   if(m.followup){
+    const f=m.followup;b.append(el('h4','Internal follow-up'),el('p',f.state.toUpperCase()+' · '+f.due+' (UTC) · '+f.deferrals+' postponement(s)','callout'),el('p','Internal reminder only, not a verified payer deadline. No message is sent.','meta'));
+    if(f.window.min!==f.window.max||f.due!==f.window.min){
+     const key=t.id+':followup:'+f.token;
+     const dateLabel=el('label','New internal reminder date');dateLabel.htmlFor='followup-date';
+     const date=el('input');date.type='date';date.id='followup-date';date.min=f.window.min;date.max=f.window.max;date.value=drafts.get(key+':date')||(f.due<f.window.min?f.window.min:f.due);date.addEventListener('input',()=>drafts.set(key+':date',date.value));
+     const noteLabel=el('label','Reason for changing reminder (synthetic only)');noteLabel.htmlFor='followup-note';const note=el('textarea');note.id='followup-note';note.maxLength=500;note.rows=2;note.value=drafts.get(key+':note')||'';note.addEventListener('input',()=>drafts.set(key+':note',note.value));
+     b.append(dateLabel,date,noteLabel,note,button('Update reminder','secondary',()=>{if(!note.value.trim()||!date.value||!date.validity.valid||date.value===f.due){notify('Choose a different allowed date and enter a reason.');return;}mutate('followup',{id:t.id,due:date.value,note:note.value,token:f.token});}));
+    }else b.append(el('p','Reminder cannot be postponed beyond the source deadline; escalate for review.','meta'));
+   }
+   const history=el('details');history.append(el('summary','Recent task history'));const list=el('ul');for(const e of m.recentHistory)list.append(el('li',e.at.slice(0,10)+' · '+e.event.replaceAll('_',' ')+' — '+e.note));history.append(list,el('p',m.qualification,'meta'));b.append(history);
+  }
   if(t.blocked||t.status==='awaiting_followup')b.append(el('p','Waiting for new source evidence. No external follow-up is performed.','callout'));
   else if(t.status==='proposed'){
    const key=t.id+':'+t.reviewToken;const l=el('label','Review rationale (synthetic only)');l.htmlFor='rationale';const note=el('textarea');note.id='rationale';note.maxLength=500;note.rows=3;note.placeholder='Record why you approved or returned this proposal.';note.value=drafts.get(key)||'';note.addEventListener('input',()=>drafts.set(key,note.value));b.append(l,note);
    const actions=el('div',null,'actions');const decide=decision=>{if(!note.value.trim()){notify('A review rationale is required.');note.focus();return;}mutate('review',{id:t.id,decision,note:note.value,reviewToken:t.reviewToken})};
    actions.append(button('Mark reviewed','primary',()=>decide('approve')),button('Return for follow-up','secondary',()=>decide('return')));b.append(actions);
   }else b.append(el('p','Run the synthetic scan to prepare a proposal.','meta'));
-  $('detail').append(b);if(focused)$('rationale')?.focus();
+  $('detail').append(b);if(focused)$(focused)?.focus();
  }
  $('audit').replaceChildren();const logs=snapshot.audit.filter(a=>!scope||a.workspace===scope).slice().reverse();
  if(!logs.length)$('audit').append(el('p','Run a scan to create the first audit entries.','empty'));
@@ -74,7 +89,7 @@ async function loadReport(){
  const seq=++reportGeneration;report=null;$('report-export').disabled=true;$('report-content').textContent='Generating report…';const date=$('report-date').value;const workspace=$('workspace').value;
  try{const result=await request('report?'+new URLSearchParams({date,workspace}).toString());if(seq!==reportGeneration)return;report=result;
  const content=$('report-content');content.className='report-content';content.replaceChildren();
- const rows=[['New tasks',report.activity.sourceDiscovered],['Proposals',report.activity.proposalsCreated],['Approved reviews',report.activity.approvedReviews],['Returned reviews',report.activity.returnedReviews],['Current backlog',report.currentBacklog.open],['Current illustrative exposure',money(report.currentBacklog.illustrativeExposure)]];
+ const rows=[['New tasks',report.activity.sourceDiscovered],['Proposals',report.activity.proposalsCreated],['Approved reviews',report.activity.approvedReviews],['Returned reviews',report.activity.returnedReviews],['Follow-ups due / overdue',report.currentBacklog.followupsDue],['Current backlog',report.currentBacklog.open],['Current illustrative exposure',money(report.currentBacklog.illustrativeExposure)]];
  const metrics=el('div',null,'report-grid');for(const [label,value] of rows){const cell=el('div');cell.append(el('small',label),el('strong',String(value)));metrics.append(cell);}content.append(metrics,el('p',report.qualification,'meta'));$('report-export').disabled=false;
  }catch(e){if(seq===reportGeneration){report=null;$('report-export').disabled=true;$('report-content').textContent='Report unavailable.';notify(e.message)}}
 }

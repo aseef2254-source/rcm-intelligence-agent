@@ -57,3 +57,14 @@ guardrail, not an assessment of all real-world correctness. The policy
 research module is an offline directory with synthetic evidence scope checks.
 No live research or policy interpretation is automated. Daily reporting
 reads persisted audit and current queue data without changing either.
+
+### Follow-up memory (v0.6)
+
+`followup.mjs` owns the internal date window, reminder lifecycle, audit-backed
+update tokens, and task history projection. Reminder initialization and
+closure are committed atomically with the completed source snapshot and
+review updates. The ranking engine checks due status at read time, so date
+progression does not write duplicate events. The local API exposes only a
+specific reschedule operation with a rationale and current token; no
+external action interface is introduced. Existing snapshots are upgraded
+on successful scans; malformed persisted reminder tokens fail closed.

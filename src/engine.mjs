@@ -1,3 +1,4 @@
+import {reminder} from './followup.mjs';
 // Synthetic workflow engine: deterministic priority, evidence, approval and audit.
 const DAY = 86400000;
 export const TYPES = Object.freeze({
@@ -39,6 +40,8 @@ export function prioritize(task, today) {
   if (affected > 1) { score += Math.min(25, affected * 2); reasons.push(affected + ' affected items; investigate common cause'); }
   if (task.blocked) reasons.push('Dependency unresolved; escalate or obtain missing evidence');
   const critical = days !== null && days <= 2 && ['authorization','timely_filing','eligibility','denial','rejection','systemic_issue','missing_documentation'].includes(task.type);
+  const followup=reminder(task,today);
+  if(followup&&followup.state!=='upcoming'){score=Math.max(score,90)+(followup.state==='overdue'?15:5);reasons.push('Internal follow-up '+followup.state+' — check for new evidence; do not repeat unchanged work');}
   const priority = critical ? 'P0' : score >= 90 ? 'P1' : score >= 60 ? 'P2' : 'P3';
   return { ...task, exposure: amount, affected, score, priority, days, reasons, recommendation: type.action,
     requiresApproval: true, evidenceStatus: 'synthetic only — payer rule unverified' };

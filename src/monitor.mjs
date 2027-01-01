@@ -1,19 +1,21 @@
 import {rank} from './engine.mjs';
 import {decisionBrief} from './knowledge.mjs';
+import {taskMemory} from './followup.mjs';
 const elapsed=(a,b)=>Date.parse(a)-Date.parse(b);
 export function summarize(state,now=new Date().toISOString()){
  const today=now.slice(0,10),queue=rank(state.work.tasks,today);
  const proposalIds=new Map();
  for(const e of state.work.audit)if(e.event==='proposal_created')proposalIds.set(e.taskId,e.id);
- const workQueue=queue.map(t=>({...t,brief:decisionBrief(t),reviewToken:t.status==='proposed'?proposalIds.get(t.id)??null:null}));
+ const workQueue=queue.map(t=>({...t,brief:decisionBrief(t),memory:taskMemory(t,state.work.audit,today),reviewToken:t.status==='proposed'?proposalIds.get(t.id)??null:null}));
  const alerts=[];
  for(const t of workQueue){
   if(t.priority==='P0')alerts.push({id:'deadline:'+t.id,severity:'critical',title:t.days<0?'Deadline passed — verify recovery options':'Urgent source deadline',taskId:t.id,workspace:t.workspace,message:t.title});
+  if(t.memory.followup&&t.memory.followup.state!=='upcoming')alerts.push({id:'followup:'+t.id,severity:t.priority==='P0'?'critical':'attention',title:'Internal follow-up '+t.memory.followup.state,taskId:t.id,workspace:t.workspace,message:'Check for new evidence; reminder date '+t.memory.followup.due});
   if(t.blocked||t.status==='awaiting_followup')alerts.push({id:'dependency:'+t.id,severity:t.priority==='P0'?'critical':'attention',title:t.blocked?'Blocked dependency':'Waiting for new evidence',taskId:t.id,workspace:t.workspace,message:t.title});
  }
  if(state.active?.status==='failed')alerts.push({id:'run:failed',severity:'critical',title:'Scan retry limit reached',message:'Review source connection and use retry to start a fresh scan.'});
  else if(state.active?.status==='retry_wait')alerts.push({id:'run:retry',severity:'attention',title:'Scan waiting to retry',message:'Saved progress retained; previous completed queue remains available.'});
  if(state.schedule.nextRunAt&&!state.active&&elapsed(now,state.schedule.nextRunAt)>Math.max(state.schedule.intervalMs||0,60000))alerts.push({id:'schedule:late',severity:'attention',title:'Scheduled scan overdue',message:'Check whether the local watcher is running.'});
  alerts.sort((a,b)=>Number(b.severity==='critical')-Number(a.severity==='critical')||a.id.localeCompare(b.id));
- return {asOf:now,queue:workQueue,alerts,stats:{open:queue.length,critical:queue.filter(t=>t.priority==='P0').length,pending:queue.filter(t=>t.status==='proposed').length,blocked:queue.filter(t=>t.blocked||t.status==='awaiting_followup').length,exposure:queue.reduce((sum,t)=>sum+t.exposure,0)},audit:state.work.audit.slice(-200),runs:state.runs.slice(-10),schedule:state.schedule,lastCompletedAt:state.lastCompletedAt,active:state.active?{id:state.active.id,status:state.active.status,read:state.active.records.length,total:state.active.ids.length,retryAt:state.active.retryAt,attempts:state.active.attempts}:null};
+ return {asOf:now,queue:workQueue,alerts,stats:{followupsDue:workQueue.filter(t=>t.memory.followup&&t.memory.followup.state!=='upcoming').length,open:queue.length,critical:queue.filter(t=>t.priority==='P0').length,pending:queue.filter(t=>t.status==='proposed').length,blocked:queue.filter(t=>t.blocked||t.status==='awaiting_followup').length,exposure:queue.reduce((sum,t)=>sum+t.exposure,0)},audit:state.work.audit.slice(-200),runs:state.runs.slice(-10),schedule:state.schedule,lastCompletedAt:state.lastCompletedAt,active:state.active?{id:state.active.id,status:state.active.status,read:state.active.records.length,total:state.active.ids.length,retryAt:state.active.retryAt,attempts:state.active.attempts}:null};
 }

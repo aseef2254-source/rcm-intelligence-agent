@@ -30,7 +30,14 @@ try{
  await page.waitForFunction(()=>[...document.querySelectorAll('#report-content .report-grid > div')].some(x=>x.textContent==='Approved reviews1'));
  await page.waitForFunction(()=>document.querySelectorAll('#sources a').length===5);
  await page.locator('#workspace').selectOption('Demo Practice B');assert.equal(await page.locator('#open').textContent(),'4');
- await page.locator('#workspace').selectOption('');await page.setViewportSize({width:390,height:844});
+ await page.locator('#workspace').selectOption('');
+ await page.getByRole('button',{name:/Await required documentation/}).click();
+ await page.getByRole('heading',{name:'Internal follow-up'}).waitFor();
+ await page.locator('#followup-date').fill('2027-01-04');await page.locator('#followup-note').fill('Fictional supervisor reminder.');
+ await page.getByRole('button',{name:'Update reminder'}).click();
+ await page.waitForFunction(()=>document.querySelector('#queue').textContent.includes('2027-01-04'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#queue').textContent.includes('2027-01-04'));
+ await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);console.log('Real browser scan, review, persistence, workspace filter and mobile overflow passed.');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}

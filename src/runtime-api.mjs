@@ -1,4 +1,4 @@
-import {configureSchedule,tick,retryFailed,reviewPersisted} from './runtime.mjs';
+import {configureSchedule,tick,retryFailed,reviewPersisted,reschedulePersisted} from './runtime.mjs';
 import {summarize} from './monitor.mjs';
 import {dailyReport} from './operations-report.mjs';
 import {PRIMARY_SOURCES} from './policy-research.mjs';
@@ -39,6 +39,11 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    fields(data,['id','decision','note','reviewToken']);
    if(typeof data.id!=='string'||!['approve','return'].includes(data.decision)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500||!Number.isSafeInteger(data.reviewToken))throw error(400,'Task, review token, decision and synthetic rationale required');
    await reviewPersisted(store,data.id,'Demo supervisor',data.decision,data.note,now(),data.reviewToken);kind='review_recorded';
+  }else if(path==='/runtime/api/followup'){
+   fields(data,['id','due','note','token']);
+   if(typeof data.id!=='string'||!Number.isSafeInteger(data.token)||typeof data.due!=='string'||typeof data.note!=='string')throw error(400,'Task, date, rationale and follow-up token required');
+   try{await reschedulePersisted(store,data.id,data.due,data.note,data.token,now());}catch(e){if(/Invalid follow-up/.test(e.message))throw error(400,e.message);throw e;}
+   kind='followup_rescheduled';
   }else if(path==='/runtime/api/schedule'){
    fields(data,['minutes']);
    if(!Number.isSafeInteger(data.minutes)||data.minutes<1||data.minutes>10080)throw error(400,'Choose an interval from 1 to 10080 minutes');

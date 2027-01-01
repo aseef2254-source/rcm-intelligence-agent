@@ -46,3 +46,9 @@ are synthetic local exports, not financial statements or claim-resolution
 evidence. The advisory gate permits only listed investigative actions with
 source IDs, uncertainty and review. The gate does not prove semantic
 correctness or make the prototype suitable for HIPAA-regulated data.
+
+Follow-up memory records fictional notes and reminders in the same local file.
+Do not enter real patient communications or clinical/financial records.
+Reminder dates, notes and reviews are not proof of sending a message, verified
+payer policy or resolving a claim. The local file is not an authenticated,
+encrypted, multi-tenant production database.
