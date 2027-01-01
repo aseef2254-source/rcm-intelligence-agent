@@ -1,8 +1,14 @@
 # RCM Intelligence Agent
 
-**Version 1.0.0 — first runnable open-source prototype**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 1.1.0 — bounded synthetic practice shift**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Practice shift (v1.1)
+
+Run `npm run practice:shift` to see the agent select the highest-priority work, re-open each fictional record, verify source evidence, apply a non-financial internal investigation marker to eligible single-record proposals, independently check its receipt, and escalate grouped or blocked tasks. Repeated source evidence does not create duplicate markers. All actual reviews, claims, payments and payer decisions remain unchanged. The practice portal is independent of the durable runtime; this training-only session is in-memory and never connects to an EHR, model or external system.
+
+The hosted practice demo offers a one-click version of the same exercise. It is private, browser-local, and resets on reload.
 
 ## Try the simulator
 
