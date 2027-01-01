@@ -1,4 +1,5 @@
 // An original fictional navigation contract, NOT selectors for a real EHR.
+import {parseSectionView} from './billing-pagination.mjs';
 import {uniqueVisible,visibleRows} from './browser-semantics.mjs';
 export const BILLING_SECTIONS=Object.freeze([
  {id:'filing',label:'Filing readiness',headings:['Filing readiness','Claims awaiting filing']},
@@ -7,7 +8,7 @@ export const BILLING_SECTIONS=Object.freeze([
  {id:'payments',label:'Payment reconciliation',headings:['Payment reconciliation','Payment review']}
 ].map(s=>Object.freeze({...s,headings:Object.freeze(s.headings)})));
 export const sectionPath=id=>'/portal/worklist/'+id;
-export const sectionForPath=path=>BILLING_SECTIONS.find(s=>sectionPath(s.id)===path);
+export const sectionForPath=path=>BILLING_SECTIONS.find(s=>s.id===parseSectionView(path)?.section);
 export const isBillingPath=path=>path==='/portal'||!!sectionForPath(path)||/^\/portal\/record\/SIM-[0-9]{3,6}$/.test(path);
 export function sectionForRecord(r){
  if(r.kind==='claim')return r.status==='unsubmitted'?'filing':'claims';

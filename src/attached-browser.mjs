@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {simulatorOrigin} from './portal-adapter.mjs';
 import {decodeVisibleRecord,uniqueVisible,visibleRows} from './browser-semantics.mjs';
 import {BILLING_SECTIONS,isBillingPath,sectionPath,sectionForRecord,screenContext,checkedLink,billingLinks,sectionRecords,reconcileSections} from './billing-navigation.mjs';
+import {readPageContext,viewControls,verifyPageSequence,reconcilePageIds} from './billing-pagination.mjs';
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
 const validRecord=id=>typeof id==='string'&&/^SIM-[0-9]{3,6}$/.test(id);
 export function parseDevToolsPort(text){
@@ -74,6 +75,7 @@ export class AttachedReadOnlyPage{
   const context=await this.contextOnPage();
   if(context.screen!=='home')throw Error('Expected billing home');
   if(this.catalog?.revision!==context.revision)this.catalog=null;
+  else if(this.catalog.count!==context.count)throw Error('Home record count changed without revision');
   return context;
  }
  async openSection(section){
@@ -83,17 +85,56 @@ export class AttachedReadOnlyPage{
   if(context.screen!==section)throw Error('Unexpected billing section');
   return context;
  }
+ async sectionPage(section,home){
+  const context=await this.contextOnPage();
+  if(context.screen!==section||context.revision!==home.revision)throw Error('Section source revision changed');
+  const view=await readPageContext(this.page,new URL(this.current).pathname,context.count);
+  const controls=await viewControls(this.page,section,view,checkedLink);
+  const records=await sectionRecords(this.page,{count:view.shown});
+  return {context,view,controls,records};
+ }
+ async firstUnfiltered(section,home){
+  await this.openSection(section);
+  let page=await this.sectionPage(section,home);
+  if(page.view.filter==='Open records only'){
+   const total=page.context.count;
+   await this.click(page.controls.reset.path,page.controls.reset.link);
+   page=await this.sectionPage(section,home);
+   if(page.context.count!==total||page.view.filter!=='All records')throw Error('Filter reset failed');
+  }
+  if(page.view.page!==1||page.view.filter!=='All records')throw Error('Missing first unfiltered page');
+  return page;
+ }
+ async walkSection(section,home,expectedPages=null,target=null){
+  let page=await this.firstUnfiltered(section,home);
+  const first=page.view,count=page.context.count,groups=[];
+  if(expectedPages&&(expectedPages.length!==first.pages||expectedPages.reduce((n,p)=>n+p.length,0)!==count))throw Error('Section page count changed');
+  for(let n=1;n<=first.pages;n++){
+   verifyPageSequence(first,page.view,n);
+   if(page.context.count!==count)throw Error('Section record total changed');
+   const ids=page.records.map(r=>r.id).sort();groups.push(ids);
+   if(expectedPages&&JSON.stringify(ids)!==JSON.stringify(expectedPages[n-1]))throw Error('Page membership changed');
+   if(target&&ids.includes(target))return {choice:page.records.find(r=>r.id===target),count};
+   if(n<first.pages){
+    const next=page.controls.next;
+    if(!next)throw Error('Missing next page');
+    await this.click(next.path,next.link);
+    page=await this.sectionPage(section,home);
+   }
+  }
+  if(target)throw Error('Record not in verified pages');
+  return {screen:section,revision:home.revision,count,ids:reconcilePageIds(groups,count),groups};
+ }
  async catalogOnHome(){
   const home=await this.contextOnPage();
   if(home.screen!=='home')throw Error('Expected billing home');
   const sections=[];
   for(const s of BILLING_SECTIONS){
-   const context=await this.openSection(s.id),records=await sectionRecords(this.page,context);
-   sections.push({...context,ids:records.map(r=>r.id)});
+   sections.push(await this.walkSection(s.id,home));
    const returned=await this.onWorklist();
    if(returned.revision!==home.revision||returned.count!==home.count)throw Error('Billing snapshot changed during navigation');
   }
-  this.catalog={revision:home.revision,ids:reconcileSections(home,sections)};
+  this.catalog={revision:home.revision,count:home.count,ids:reconcileSections(home,sections),pages:new Map(sections.map(s=>[s.screen,s.groups]))};
   return this.catalog;
  }
  async safe(fn){try{this.check();const result=await fn();this.check();return result;}catch(e){this.fail('Browser evidence or session could not be verified');throw Error(this.reason);}}
@@ -105,12 +146,7 @@ export class AttachedReadOnlyPage{
    const home=await this.onWorklist(),catalog=this.catalog??await this.catalogOnHome();
    const section=catalog.ids.get(id);
    if(!section)throw Error('Record not in verified billing sections');
-   const context=await this.openSection(section);
-   if(context.revision!==home.revision)throw Error('Billing source revision changed');
-   const records=await sectionRecords(this.page,context);
-   const expected=[...catalog.ids].filter(([,s])=>s===section).map(([id])=>id).sort();
-   if(JSON.stringify(records.map(r=>r.id).sort())!==JSON.stringify(expected))throw Error('Billing section membership changed');
-   const choice=records.find(x=>x.id===id);
+   const {choice}=await this.walkSection(section,home,catalog.pages.get(section),id);
    await this.click('/portal/record/'+id,choice.link);
    const detail=await this.contextOnPage();
    if(detail.screen!=='record'||detail.revision!==home.revision||detail.count!==1)throw Error('Unexpected record screen context');

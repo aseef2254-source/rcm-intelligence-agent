@@ -1,6 +1,6 @@
 {
   "name": "rcm-intelligence-agent",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "private": true,
   "type": "module",
   "description": "Synthetic, auditable healthcare revenue cycle workflow agent prototype",

@@ -1,3 +1,4 @@
+import {parseSectionView,allPath,pagePath} from './billing-pagination.mjs';
 import {BILLING_SECTIONS,sectionForPath,sectionForRecord,sectionPath} from './billing-navigation.mjs';
 import {surfaceRows} from './browser-semantics.mjs';
 import {applyMarker} from './portal-actions.mjs';
@@ -65,8 +66,18 @@ export async function servePortal(req,res,path,{store,portalStore,now,scenarioMo
   const section=sectionForPath(path);
   const entries=section?records.filter(r=>sectionForRecord(r)===section.id):records;
   const heading=section?section.headings[revised?1:0]:revised?'Account worklist':'Billing worklist';
-  const links=(revised?[...entries].reverse():entries).map(r=>`<li><a href="/portal/record/${esc(r.id)}">${esc(r.id)}</a> · ${esc(r.status.replaceAll('_',' '))} · $${r.balance}</li>`).join('');
-  const body=section?`<p><a href="/portal">Back to worklist</a></p><h1>${esc(heading)}</h1>${context(entries.length)}<section aria-label="Section records" class="panel detail-body">${links?`<ul>${links}</ul>`:'<p>No records in this section</p>'}</section>`:`<h1>${esc(heading)}</h1><p>Select a fictional billing section to investigate.</p>${context(entries.length)}${billingNav()}`;
+  let body;
+  if(section){
+   const view=parseSectionView(path),filtered=revised&&section.id==='claims'&&!view.explicitAll;
+   const matching=(revised?[...entries].reverse():entries).filter(r=>!filtered||r.status!=='paid');
+   const size=revised?2:3,pages=Math.max(1,Math.ceil(matching.length/size));
+   if(view.page>pages){result(res,404,'Worklist page not found','text/plain');return true;}
+   const shown=matching.slice((view.page-1)*size,view.page*size);
+   const links=shown.map(r=>`<li><a href="/portal/record/${esc(r.id)}">${esc(r.id)}</a> · ${esc(r.status.replaceAll('_',' '))} · $${r.balance}</li>`).join('');
+   const viewRows=[[revised?'Record filter':'View filter',filtered?'Open records only':'All records'],[revised?'Page number':'Current page',view.page],[revised?'Total pages':'Page count',pages],[revised?'Rows per page':'Page size',size],[revised?'Filtered total':'Matching records',matching.length],[revised?'Displayed records':'Records on page',shown.length]];
+   const controls=filtered?`<a href="${allPath(section.id)}">Show all records</a>`:view.page<pages?`<a href="${pagePath(section.id,view.page+1)}">Next page</a>`:'<span>End of worklist</span>';
+   body=`<p><a href="/portal">Back to worklist</a></p><h1>${esc(heading)}</h1>${context(entries.length)}${evidenceTable('Worklist view context',viewRows)}<section aria-label="Section records" class="panel detail-body">${links?`<ul>${links}</ul>`:'<p>No records in this section</p>'}</section><nav aria-label="Worklist view controls" class="panel detail-body">${controls}</nav>`;
+  }else body=`<h1>${esc(heading)}</h1><p>Select a fictional billing section to investigate.</p>${context(entries.length)}${billingNav()}`;
   result(res,200,shell(heading,body),'text/html');return true;
  }
  if(path==='/portal/api/worklist'){result(res,200,JSON.stringify({ids:records.map(r=>r.id),revision:revisionFor(stage)}),'application/json');return true;}

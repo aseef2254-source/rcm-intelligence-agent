@@ -39,6 +39,7 @@ try{
  await ok(post('/runtime/api/browser-attach'));
  assert.equal(controller.status().state,'attached');
  for(const section of ['filing','claims','coverage','payments'])assert.ok(navigations.includes('/portal/worklist/'+section),'must click visible section '+section);
+ assert.ok(navigations.includes('/portal/worklist/claims/all/page/2'),'must visit second page');
  const run=await ok(post('/runtime/api/workload',{workspace,strategy:'portfolio',limit:12}));
  assert.equal(run.kind,'workload_completed');assert.equal(run.queue.length,5);assert.ok(run.queue.every(q=>q.workspace===workspace&&!q.canExecute));assert.equal(run.executions.length,0);
  assert.ok(run.workflowCycle.rows.every(r=>!r.actions.includes('approve_marker')));
@@ -46,6 +47,8 @@ try{
  await ok(post('/runtime/api/scenario-advance',{stage:0}));
  const next=await ok(post('/runtime/api/scan'));assert.equal(next.scenario.stage,1);assert.equal(next.kind,'completed');
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
+ assert.ok(navigations.includes('/portal/worklist/claims/all'),'must reset known filter');
+ assert.ok(navigations.includes('/portal/worklist/claims/all/page/3'),'must visit third revised-layout page');
  await ok(post('/runtime/api/scenario-advance',{stage:1}));
  const moved=await ok(post('/runtime/api/scan'));assert.equal(moved.kind,'completed');
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-2');
@@ -53,10 +56,22 @@ try{
  const adapter=controller.adapter();
  assert.equal((await adapter.readRecord('SIM-101')).status,'paid');
  assert.equal((await adapter.readRecord('SIM-114')).kind,'appointment');
+ await ok(post('/runtime/api/scenario-advance',{stage:2}));
+ const ids=await adapter.listIds();assert.ok(ids.includes('SIM-101')&&ids.includes('SIM-106'),'paid claims must not disappear behind default open filter');
+ assert.equal((await adapter.readRecord('SIM-106')).status,'paid');
+ // A locally altered, unfamiliar screen must fail closed. Explicit human return
+ // and fresh supervisor attachment are required; no automatic guessing.
+ await page.getByRole('heading',{level:1}).evaluate(el=>{el.textContent='Unknown screen';});
+ await assert.rejects(adapter.readRevision(),/could not be verified/);
+ assert.equal(controller.status().state,'blocked');
+ await ok(post('/runtime/api/browser-detach'));
+ await page.goto(origin+'/portal');
+ await ok(post('/runtime/api/browser-attach'));
+ assert.equal(controller.status().state,'attached');
  // Revoke only the attached human session. No re-authentication or new page.
  for(const [id,s] of security.sessions)if(s.role==='viewer')security.sessions.delete(id);
  const expired=await ok(post('/runtime/api/scan'));assert.notEqual(expired.kind,'completed');assert.equal(controller.status().state,'blocked');
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-2');
  await ok(post('/runtime/api/browser-detach'));assert.equal(controller.status().state,'waiting');
- console.log('PASS existing signed-in fictional Chromium attachment, all billing sections, revised layout, moved claim, write block, session expiry and detach');
+ console.log('PASS existing signed-in fictional Chromium attachment, all billing sections, paginated and filtered views, explicit recovery, write block, session expiry and detach');
 }finally{await manual?.close().catch(()=>{});await controller?.close();await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});}
