@@ -1,3 +1,4 @@
+import {allowedRecordIds,scopedRecords} from './client-scope.mjs';
 import {recordObservation,verifiedObservation,feedbackContext,validFeedback} from './experience-memory.mjs';
 import {decisionPlan} from './decision-intelligence.mjs';
 import {assertQualityForApproval} from './quality-control.mjs';
@@ -64,13 +65,14 @@ export async function tickLocked({store,adapter,now=clock(),force=false,maxReads
    if(run.phase==='list'){
     const ids=await adapter.listIds();
     if(!Array.isArray(ids)||ids.length>maxRecords||ids.some(id=>typeof id!=='string'||!ID.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid or duplicate synthetic worklist IDs');
+    if(store.workspace){const allowed=allowedRecordIds(store.workspace);if(ids.some(id=>!allowed.has(id))||revision===null||stable([...ids].sort())!==stable(scopedRecords(Number(revision.at(-1)),store.workspace).map(r=>r.id).sort()))throw Error('Unexpected client worklist');}
     run={...run,phase:'records',ids,records:[],sourceRevision:revision};await checkpoint();
    }
    let reads=0;
    while(run.records.length<run.ids.length){
     const id=run.ids[run.records.length];
     const record=validateRecord(await adapter.readRecord(id));
-    if(record.id!==id)throw Error('Source record identity mismatch');
+    if(record.id!==id||store.workspace&&(record.workspace!==store.workspace||stable(record)!==stable(scopedRecords(Number(revision.at(-1)),store.workspace).find(r=>r.id===id))))throw Error('Source record identity mismatch');
     run={...run,records:[...run.records,record]};await checkpoint();reads++;
     if(reads>=maxReads&&run.records.length<run.ids.length)return outcome(state,'checkpointed',{runId:run.id,read:run.records.length,total:run.ids.length});
    }
@@ -80,9 +82,10 @@ export async function tickLocked({store,adapter,now=clock(),force=false,maxReads
     run={...run,phase:'list',ids:[],records:[]};await checkpoint();throw Error('Source worklist changed during the run; fresh scan required');
    }
    if(typeof adapter.readRevision==='function'&&await adapter.readRevision()!==revision){run={...run,phase:'list',ids:[],records:[]};await checkpoint();throw Error('Source revision changed during scan');}
+   if(store.workspace&&!verifiedObservation(run.records,revision,now,store.workspace)){run={...run,phase:'list',ids:[],records:[]};await checkpoint();throw Error('Unverified client snapshot');}
    const work=reconcileWork(state.work,run.records,now.slice(0,10),now);
    const finished={id:run.id,status:'completed',startedAt:run.startedAt,finishedAt:now,readCount:run.records.length,attempts:run.attempts,taskCount:work.tasks.length};
-   state={...state,work,lastSourceObservation:verifiedObservation(run.records,revision,now),experienceObservations:recordObservation(state.experienceObservations,run.records,revision,now),active:null,lastCompletedAt:now,lastSourceRevision:revision,runs:appendRun(state.runs,finished),
+   state={...state,work,lastSourceObservation:verifiedObservation(run.records,revision,now,store.workspace),experienceObservations:recordObservation(state.experienceObservations,run.records,revision,now,store.workspace),active:null,lastCompletedAt:now,lastSourceRevision:revision,runs:appendRun(state.runs,finished),
     schedule:{...state.schedule,nextRunAt:state.schedule.mode==='workload'&&!workload?state.schedule.nextRunAt:state.schedule.intervalMs?plus(now,state.schedule.intervalMs):null}};
    await store.write(state);
    return outcome(state,'completed',{run:finished,queue:rank(work.tasks,now.slice(0,10))});

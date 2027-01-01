@@ -1,7 +1,8 @@
 import {surfaceRows} from './browser-semantics.mjs';
 import {applyMarker} from './portal-actions.mjs';
 import {operationIdValid,commandOf} from './execution-contract.mjs';
-import {recordsForStage,revisionFor} from './scenario.mjs';
+import {scopedRecords} from './client-scope.mjs';
+import {revisionFor} from './scenario.mjs';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const shell=(title,body)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="stylesheet" href="/style.css"></head><body><header><div class="brand"><div class="mark">S</div><div><strong>Synthetic billing portal</strong><small>Fictional account worklists</small></div></div><a class="demo" href="/">Agent console</a></header><main>${body}<p class="foot">Fictional training data only. No real practice, payer, member, patient or claim information.</p></main></body></html>`;
 const evidenceTable=(label,rows)=>`<div class="table-scroll"><table class="portal-table" aria-label="${esc(label)}"><tbody>${rows.map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -54,7 +55,7 @@ export async function servePortal(req,res,path,{store,portalStore,now,scenarioMo
  }
  if(req.method!=='GET'){result(res,405,'Read-only simulator','text/plain');return true;}
  let stage=0,records;
- try{if(scenarioMode)stage=(await portalStore.read()).scenarioStage??0;records=recordsForStage(stage);}catch{result(res,500,'Scenario ledger unavailable','text/plain');return true;}
+ try{if(scenarioMode)stage=(await portalStore.read()).scenarioStage??0;records=scopedRecords(stage,store.workspace);}catch{result(res,500,'Scenario ledger unavailable','text/plain');return true;}
  const revised=portalLayout==='revised'||portalLayout==='adaptive'&&stage%2===1;
  if(path==='/portal/api/worklist'){result(res,200,JSON.stringify({ids:records.map(r=>r.id),revision:revisionFor(stage)}),'application/json');return true;}
  if(path.startsWith('/portal/api/records/')||path.startsWith('/portal/record/')){

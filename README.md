@@ -1,8 +1,23 @@
 # RCM Intelligence Agent
 
-**Version 2.3.0 — guided end-to-end fictional workflow lifecycle**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 2.4.0 — dedicated fictional client instances**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Dedicated client instances (v2.4)
+
+The default launch remains a shared **fictional training sandbox**, including the practice labs and a display-only workspace filter. For dedicated client instances, launch two separate local processes on different ports:
+
+```sh
+RCM_CLIENT=practice-a PORT=4173 npm start
+RCM_CLIENT=practice-b PORT=4175 npm start
+```
+
+Open http://127.0.0.1:4173 for Demo Practice A and http://127.0.0.1:4175 for Demo Practice B. On Windows PowerShell, set `$env:RCM_CLIENT="practice-a"; $env:PORT="4173"; npm start` (use a second terminal for B). Add `-- --scenario` for a separate multi-day replay, or `-- --browser` for optional restricted Chromium transport. The dedicated launches use fixed paths under `.runtime/clients/<profile>/` and separate portal receipt ledgers, ignoring shared runtime path overrides. Offline rehearsal only; shared labs are deliberately unavailable.
+
+Each instance serves only its own fixture worklist; foreign record routes, report scopes and workload schedules are rejected. State is bound to the selected profile; a copied snapshot from another profile or the shared sandbox is refused. Each scan requires the exact scoped fixture, including identity, revision and record contents, before publishing. Priorities, follow-ups, source observations, audit logs, receipts, schedules and reports are persisted independently. A separate server process and browser context are used for each browser-operated instance.
+
+**Limitations:** this is local fictional data separation, NOT production multi-tenant security, identity management, role-based access, encryption, or HIPAA compliance. Anyone with access to the local machine can open both local ports or inspect fixture code and files. The shared sandbox intentionally still contains both demo practices. Do not put real client credentials, PHI, or patient information into this prototype. No live EHR or payer access and no clinical or financial writes are enabled. Production requires client authorization, a security architecture, access control, compliance assessment and controlled integration testing. CLI commands still operate on the shared sandbox unless separately configured by developers; use the dedicated launcher.
 
 ## Guided workflow lifecycle (v2.3)
 

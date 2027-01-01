@@ -8,9 +8,9 @@ export const SCENARIO_STAGES=Object.freeze([
 ].map(x=>Object.freeze({...x,events:Object.freeze(x.events)})));
 export const validStage=n=>Number.isSafeInteger(n)&&n>=0&&n<SCENARIO_STAGES.length;
 export const revisionFor=stage=>'demo-stage-'+stage;
-export function stageInfo(stage){
+export function stageInfo(stage,workspace=''){
  if(!validStage(stage))throw Error('Invalid scenario stage');
- return {stage,total:SCENARIO_STAGES.length,revision:revisionFor(stage),...SCENARIO_STAGES[stage],canAdvance:stage<SCENARIO_STAGES.length-1};
+ return {stage,total:SCENARIO_STAGES.length,revision:revisionFor(stage),...SCENARIO_STAGES[stage],...(workspace?{events:['Fictional source snapshot changed; scan this client instance to inspect its records.']}:{}),canAdvance:stage<SCENARIO_STAGES.length-1};
 }
 export function recordsForStage(stage){
  if(!validStage(stage))throw Error('Invalid scenario stage');
@@ -44,7 +44,7 @@ export async function advanceScenario({store,portalStore,expectedStage}){
    if(!validStage(stage+1))throw Error('Final scenario stage reached');
    if(state.lastSourceRevision!==revisionFor(stage))throw Error('Scan the current scenario stage first');
    await portalStore.write({...ledger,scenarioStage:stage+1});
-   return stageInfo(stage+1);
+   return stageInfo(stage+1,store.workspace);
   });
  });
 }

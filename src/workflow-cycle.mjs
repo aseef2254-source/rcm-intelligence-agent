@@ -1,3 +1,4 @@
+import {resolveScope} from './client-scope.mjs';
 // Connected lifecycle over the existing durable work/audit/receipt/reminder state.
 // The only permitted write is the existing fictional investigation marker.
 import {preventiveReport} from './preventive-intelligence.mjs';
@@ -58,6 +59,7 @@ function oneCase(state,task,day,verified){
  return {taskId:task.id,workspace:task.workspace,title:task.title,type:task.type,priority:p.priority,revision:state.lastSourceRevision,generation:source?.id??null,reopened:source?.event==='source_changed',lane,reason,actions,token,proposalToken:proposal?.id??null,policyStatus:'unverified',preferred:plan.preferred,sourceEvidenceIds:task.evidence.map(e=>e.recordId),advisoryVerified:!!advisory,followup,monitoring:watch,operationId:pending?.operationId??receipt?.operationId??null,history:events.filter(e=>sourceEvents.includes(e.event)||['proposal_created','advisory_investigation','quality_hold','quality_repaired','review_approve','review_return','execution_approved','execution_verified','execution_uncertain','followup_scheduled','followup_rescheduled','followup_closed'].includes(e.event)).map(e=>({id:e.id,event:e.event,at:e.at})),qualification};
 }
 export function workflowCycle(state,day,{workspace='',sourceStale=false}={}){
+ workspace=resolveScope(state.clientScope,workspace);
  if(workspace&&!spaces.includes(workspace))throw Error('Invalid workflow scope');
  const verified=preventiveReport(state,day,{workspace,sourceStale}).status==='available';
  const rows=state.work.tasks.filter(t=>!workspace||t.workspace===workspace).map(t=>oneCase(state,t,day,verified));

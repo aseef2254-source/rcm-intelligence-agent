@@ -32,7 +32,10 @@ function localOrigin(req){
 export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Date().toISOString(),schedulerEnabled=false,scenario=null,portalStore,transport='local-api',advisoryMode='rehearsal',advisoryTransport=rehearsalTransport}){
  if(!path.startsWith('/runtime/api/'))return false;
  try{
-  const origin=localOrigin(req),status=async()=>{const state=await store.read();return {...summarize(state,now(),advisoryMode,{sourceStale:!!scenario&&state.lastSourceRevision!==scenario.revision}),schedulerEnabled,transport,advisoryMode,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
+  const origin=localOrigin(req);
+  if(store.workspace&&/\/(lab|adaptive-cases?|policy-cases?|policy-review)$/.test(path))throw error(404,'Shared training lab is disabled in a client instance');
+  const scoped=w=>{if(store.workspace&&w&&w!==store.workspace)throw error(403,'Client scope mismatch');return store.workspace||w||'';};
+  const status=async()=>{const state=await store.read();return {...summarize(state,now(),advisoryMode,{sourceStale:!!scenario&&state.lastSourceRevision!==scenario.revision}),schedulerEnabled,transport,advisoryMode,scenario:scenario?{...scenario,stale:state.lastSourceRevision!==scenario.revision}:null};};
   const guard=(!scenario)?undefined:async()=>{const actual=(await portalStore.read()).scenarioStage??0;if(actual!==scenario.stage)throw error(409,'Stale scenario stage; refresh and scan again');};
   const reviewGuard=(!scenario)?undefined:async()=>{await guard();if((await store.read()).lastSourceRevision!==revisionFor(scenario.stage))throw error(409,'Scan the current scenario stage before reviewing or executing');};
   if(req.method==='GET'&&path==='/runtime/api/status'){json(res,200,await status());return true;}
@@ -53,12 +56,13 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   if(req.method==='GET'&&path==='/runtime/api/report'){
    const params=new URL(req.url,origin).searchParams,date=params.get('date')||now().slice(0,10),workspace=params.get('workspace')||'';
    if([...params.keys()].some(k=>!['date','workspace'].includes(k)))throw error(400,'Unexpected report parameter');
-   try{json(res,200,dailyReport(await store.read(),date,now(),workspace,{sourceRevision:scenario?.revision}));}catch(e){if(/Invalid report|Invalid simulated workspace/.test(e.message))throw error(400,e.message);throw e;}return true;
+   try{json(res,200,dailyReport(await store.read(),date,now(),scoped(workspace),{sourceRevision:scenario?.revision}));}catch(e){if(/Invalid report|Invalid simulated workspace/.test(e.message))throw error(400,e.message);throw e;}return true;
   }
   if(req.method!=='POST')throw error(405,'Unsupported method');
   // Loopback is not authentication; reject cross-origin writes and non-JSON forms.
   if(req.headers.origin!==origin)throw error(403,'Same-origin request required');
   const data=await body(req);let kind;
+  if(store.workspace&&typeof data.id==='string'&&['review','execute','followup','investigate','workflow-decision'].some(action=>path==='/runtime/api/'+action)&&!(await store.read()).work.tasks.some(t=>t.id===data.id))throw error(404,'Task not found in this client instance');
   if(path==='/runtime/api/policy-review'){
    fields(data,['id','token']);
    if(typeof data.id!=='string'||typeof data.token!=='string')throw error(400,'Fictional case and review token required');
@@ -73,7 +77,7 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    fields(data,[]);const result=await tick({store,adapter:adapterFor(origin),now:now(),force:true,guard});kind=result.kind;
   }else if(path==='/runtime/api/workload'){
    fields(data,['workspace','limit','strategy']);if(!validWorkspace(data.workspace??'')||!validCapacity(data.limit??12)||!validStrategy(data.strategy??'priority'))throw error(400,'Invalid simulated workload scope or limit');
-   const result=await runDailyWork({store,adapter:adapterFor(origin),now:now(),workspace:data.workspace??'',limit:data.limit??12,strategy:data.strategy??'priority',guard});kind=result.kind;
+   const result=await runDailyWork({store,adapter:adapterFor(origin),now:now(),workspace:scoped(data.workspace),limit:data.limit??12,strategy:data.strategy??'priority',guard});kind=result.kind;
   }else if(path==='/runtime/api/workflow-decision'){
    fields(data,['id','token','decision','note']);
    try{const result=await applyWorkflowDecision({store,adapter:adapterFor(origin),id:data.id,token:data.token,decision:data.decision,note:data.note,now:now(),guard:reviewGuard});kind=result.kind;}catch(e){if(/Invalid workflow decision/.test(e.message))throw error(400,e.message);if(/Stale|ineligible|quality hold/i.test(e.message))throw error(409,'Workflow evidence or approval is no longer current; refresh before proceeding.');throw e;}
@@ -106,7 +110,7 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    if(!['scan','workload'].includes(data.mode??'scan')||!validWorkspace(data.workspace??'')||(data.mode!=='workload'&&[data.workspace,data.strategy,data.limit].some(v=>v!==undefined))||!validStrategy(data.strategy??'priority')||!validCapacity(data.limit??12))throw error(400,'Invalid schedule mode or scope');
    if(!Number.isSafeInteger(data.minutes)||data.minutes<1||data.minutes>10080)throw error(400,'Choose an interval from 1 to 10080 minutes');
    if(!schedulerEnabled)throw error(409,'Local server scheduler is not running');
-   await store.exclusive(async()=>{const scheduled=configureSchedule(await store.read(),data.minutes*60000,now());if(data.mode==='workload')scheduled.schedule={...scheduled.schedule,mode:'workload',workspace:data.workspace??'',...(data.strategy!==undefined?{strategy:data.strategy}:{}),...(data.limit!==undefined?{limit:data.limit}:{})};await store.write(scheduled);});kind='schedule_enabled';
+   await store.exclusive(async()=>{const scheduled=configureSchedule(await store.read(),data.minutes*60000,now());if(data.mode==='workload')scheduled.schedule={...scheduled.schedule,mode:'workload',workspace:scoped(data.workspace),...(data.strategy!==undefined?{strategy:data.strategy}:{}),...(data.limit!==undefined?{limit:data.limit}:{})};await store.write(scheduled);});kind='schedule_enabled';
   }else if(path==='/runtime/api/pause'){
    fields(data,[]);await store.exclusive(async()=>{const state=await store.read();await store.write({...state,schedule:{intervalMs:null,nextRunAt:null}});});kind='schedule_paused';
   }else if(path==='/runtime/api/retry'){

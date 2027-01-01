@@ -1,3 +1,4 @@
+import {resolveScope} from './client-scope.mjs';
 // Read-only allocation across fictional practices; never grants execution authority.
 import {rank} from './engine.mjs';
 import {decisionPlan} from './decision-intelligence.mjs';
@@ -33,6 +34,7 @@ export function scopeOperations(plan,workspace=''){
  return {...plan,scope:workspace,rows,byWorkspace:plan.byWorkspace.filter(r=>r.workspace===workspace),totals:plan.totals?totals(rows):null};
 }
 export function buildOperationsPlan(state,day,{workspace='',limit=12,sourceStale=false}={}){
+ workspace=resolveScope(state.clientScope,workspace);
  if(!validCapacity(limit)||workspace&&!spaces.includes(workspace))throw Error('Invalid operations scope or capacity');
  const verified=preventiveReport(state,day,{workspace,sourceStale});
  const base={scope:workspace||'All demo practices',revision:state.lastSourceRevision??null,asOf:day,limit,rows:[],byWorkspace:[],totals:null,qualification:'Fictional planning only. Capacity counts new offline investigations, not staff hours. Handoffs are role suggestions; no assignment delivery, billing action or revenue recovery.'};

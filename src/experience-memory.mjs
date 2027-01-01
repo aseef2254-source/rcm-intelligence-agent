@@ -4,6 +4,7 @@ import {discover} from './discovery.mjs';
 import {fingerprint} from './execution-contract.mjs';
 import {evidenceDigest} from './quality-control.mjs';
 import {recordsForStage} from './scenario.mjs';
+import {scopedRecords,CLIENTS} from './client-scope.mjs';
 import {ACTIONS} from './knowledge.mjs';
 const stage=revision=>typeof revision==='string'&&/^demo-stage-[0-3]$/.test(revision)?Number(revision.at(-1)):-1;
 const exactSnapshot=(records)=>fingerprint([...records].sort((a,b)=>a.id.localeCompare(b.id)));
@@ -22,16 +23,16 @@ function family(t){
 }
 const canonical=(revision,id)=>stage(revision)>=0?discover(recordsForStage(stage(revision))).find(t=>t.id===id):null;
 export function validObservation(o){
- try{return o&&Object.keys(o).sort().join(',')==='at,evidenceHash,revision'&&stage(o.revision)>=0&&validDate(o.at)&&o.evidenceHash===exactSnapshot(recordsForStage(stage(o.revision)));}catch{return false;}
+ try{return o&&Object.keys(o).sort().join(',')===(o.workspace?'at,evidenceHash,revision,workspace':'at,evidenceHash,revision')&&(!o.workspace||Object.values(CLIENTS).includes(o.workspace))&&stage(o.revision)>=0&&validDate(o.at)&&o.evidenceHash===exactSnapshot(scopedRecords(stage(o.revision),o.workspace));}catch{return false;}
 }
-export function verifiedObservation(records,revision,at){
+export function verifiedObservation(records,revision,at,workspace=''){
  if(stage(revision)<0||!validDate(at))return null;
  const evidenceHash=exactSnapshot(records);
- return evidenceHash===exactSnapshot(recordsForStage(stage(revision)))?{revision,at,evidenceHash}:null;
+ return evidenceHash===exactSnapshot(scopedRecords(stage(revision),workspace))?{revision,at,evidenceHash,...(workspace?{workspace}:{})}:null;
 }
-export function recordObservation(previous,records,revision,at){
- const history=Array.isArray(previous)?previous.filter(validObservation):[];
- const observation=verifiedObservation(records,revision,at);
+export function recordObservation(previous,records,revision,at,workspace=''){
+ const history=Array.isArray(previous)?previous.filter(o=>validObservation(o)&&(o.workspace??'')===workspace):[];
+ const observation=verifiedObservation(records,revision,at,workspace);
  if(!observation||history.some(o=>o.revision===revision))return history;
  return [...history,observation].slice(-4);
 }
@@ -78,7 +79,7 @@ export function experienceForTask(state,task,{sourceStale=false,day}={}){
   const previous=observations.filter(o=>stage(o.revision)<stage(revision)).sort((a,b)=>stage(a.revision)-stage(b.revision));
   const prior=new Map(),revisions=[];
   for(const o of previous){
-   const records=recordsForStage(stage(o.revision));
+   const records=scopedRecords(stage(o.revision),state.clientScope);
    const cases=discover(records).filter(t=>t.workspace===c.workspace&&family(t)===family(c));
    if(cases.length)revisions.push(o.revision);
    for(const item of cases)for(const e of item.evidence)prior.set(e.recordId,{recordId:e.recordId,revision:o.revision,status:e.fields.status});

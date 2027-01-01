@@ -1,0 +1,41 @@
+// Dedicated client profile: real browser agent reads only its bound portal.
+import {createRequire} from 'node:module';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+import {makeServer} from '../src/server.mjs';
+import {RuntimeStore} from '../src/runtime-store.mjs';
+import {BrowserExecutionAdapter,createRestrictedPage} from '../src/browser-execution-adapter.mjs';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const dir=await mkdtemp(join(tmpdir(),'rcm-client-browser-'));
+const store=new RuntimeStore(join(dir,'b.json'),{workspace:'Demo Practice B'});
+let adapter,browser;
+const server=makeServer({store,scenarioMode:true,portalLayout:'adaptive',transport:'browser-ui',adapterFor:()=>adapter});
+try{
+ await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
+ const origin='http://127.0.0.1:'+server.address().port;
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{})});
+ const restricted=await createRestrictedPage(browser,origin);
+ adapter=new BrowserExecutionAdapter(origin,restricted.page);
+ const visits=[];restricted.page.on('request',r=>{if(r.isNavigationRequest())visits.push(r.url());});
+ const page=await browser.newPage();
+ await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+ await page.goto(origin);await page.getByText(/Transport: restricted Chromium browser UI/).waitFor();
+ assert.equal(await page.locator('#workspace option').allTextContents().then(a=>a.join(',')),'Demo Practice B');
+ assert.equal(await page.locator('#workspace').isDisabled(),true);
+ assert.equal(await page.locator('#practice-lab').isVisible(),false);
+ await page.getByRole('button',{name:'Discover & scan'}).click();
+ await page.waitForFunction(()=>document.querySelector('#open').textContent==='4');
+ assert.equal((await store.read()).lastSourceObservation.workspace,'Demo Practice B');
+ assert.ok(visits.some(u=>u.endsWith('/SIM-108')));
+ assert.ok(!visits.some(u=>/SIM-10[1-7]$/.test(u)));
+ assert.ok(!(await page.locator('#queue').textContent()).includes('Demo Practice A'));
+ await page.getByRole('button',{name:'Advance workday'}).click();
+ await page.waitForFunction(()=>document.querySelector('#scenario-detail').textContent.includes('Previous worklist is stale'));
+ await page.getByRole('button',{name:'Discover & scan'}).click();
+ await page.waitForFunction(()=>document.querySelector('#queue').textContent.includes('SIM-113'));
+ assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
+ assert.ok(!visits.some(u=>/SIM-10[1-7]$/.test(u)));
+ console.log('PASS client-bound Chromium scans and scoped console across revised layout');
+}finally{await browser?.close();await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});}

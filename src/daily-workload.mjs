@@ -1,3 +1,4 @@
+import {resolveScope} from './client-scope.mjs';
 import {adaptiveGuidance} from './adaptive-workflow.mjs';
 import {buildOperationsPlan,validStrategy,validCapacity} from './operations-manager.mjs';
 import {preventiveReport} from './preventive-intelligence.mjs';
@@ -16,6 +17,7 @@ const counts=rows=>Object.fromEntries(['investigated','reused','waiting_for_evid
 
 /** One bounded, read-only shift. No paid model transport or external action. */
 export async function runDailyWork({store,adapter,now=new Date().toISOString(),force=true,workspace='',limit=12,strategy='priority',guard}){
+ workspace=resolveScope(store.workspace,workspace);
  if(!validWorkspace(workspace)||!validCapacity(limit)||!validStrategy(strategy)||!Number.isFinite(Date.parse(now)))throw Error('Invalid workload scope, clock or limit');
  now=new Date(now).toISOString();
  return store.exclusive(async()=>{

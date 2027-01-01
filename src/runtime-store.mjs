@@ -1,3 +1,4 @@
+import {assertClientSnapshot,resolveScope} from './client-scope.mjs';
 import {validPolicyReviews} from './policy-knowledge.mjs';
 import {validObservation} from './experience-memory.mjs';
 // Local synthetic runtime persistence. Not a production database or a tenant boundary.
@@ -8,7 +9,7 @@ import {validFollowup,needsFollowup} from './followup.mjs';
 import {validJournal,commandOf,validCommand,receiptMatches} from './execution-contract.mjs';
 import {validStage} from './scenario.mjs';
 const FORMAT=1;
-export function emptyRuntime(){return {format:FORMAT,work:{tasks:[],audit:[]},active:null,runs:[],schedule:{intervalMs:null,nextRunAt:null},lastCompletedAt:null};}
+export function emptyRuntime(workspace=''){return {format:FORMAT,...(workspace?{clientScope:workspace}:{}),work:{tasks:[],audit:[]},active:null,runs:[],schedule:{intervalMs:null,nextRunAt:null},lastCompletedAt:null};}
 function check(state){
  if(!state||state.format!==FORMAT||!Array.isArray(state.work?.tasks)||!Array.isArray(state.work?.audit)||!Array.isArray(state.runs)||!state.schedule||state.work.tasks.some(t=>t.synthetic!==true))throw Error('Invalid synthetic runtime snapshot');
  if(state.work.tasks.some(t=>t.followup!==undefined&&(!validFollowup(t.followup)||!needsFollowup(t)||!state.work.audit.some(e=>e.id===t.followup.token&&e.taskId===t.id&&e.workspace===t.workspace&&['followup_scheduled','followup_rescheduled'].includes(e.event)&&e.due===t.followup.due))))throw Error('Invalid follow-up snapshot');
@@ -24,13 +25,13 @@ function check(state){
  return state;
 }
 export class RuntimeStore{
- constructor(path){this.path=resolve(path);this.lock=this.path+'.lock';}
+ constructor(path,{workspace=''}={}){this.workspace=resolveScope(workspace);this.path=resolve(path);this.lock=this.path+'.lock';}
  async read(){
-  try{return check(JSON.parse(await readFile(this.path,'utf8')));}
-  catch(e){if(e.code==='ENOENT')return emptyRuntime();throw e;}
+  try{const state=check(JSON.parse(await readFile(this.path,'utf8')));assertClientSnapshot(state,this.workspace);return state;}
+  catch(e){if(e.code==='ENOENT')return emptyRuntime(this.workspace);throw e;}
  }
  async write(state){
-  check(state);
+  check(state);assertClientSnapshot(state,this.workspace);
   await mkdir(dirname(this.path),{recursive:true,mode:0o700});
   const tmp=this.path+'.tmp-'+randomUUID();
   let fd;

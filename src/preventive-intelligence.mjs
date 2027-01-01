@@ -1,6 +1,6 @@
+import {resolveScope,scopedRecords} from './client-scope.mjs';
 // Fictional portfolio surveillance; counts observations, not predicted losses.
 import {discover} from './discovery.mjs';
-import {recordsForStage} from './scenario.mjs';
 import {validObservation} from './experience-memory.mjs';
 import {evidenceDigest} from './quality-control.mjs';
 
@@ -58,15 +58,16 @@ export function scopePrevention(report,workspace=''){
  return {...report,workspace,signals:report.signals.filter(s=>s.workspace===workspace),noLongerFlagged:(report.noLongerFlagged||[]).filter(s=>s.workspace===workspace),byWorkspace,totals:report.totals?sumTotals(byWorkspace):null};
 }
 export function preventiveReport(state,day,{workspace='',sourceStale=false}={}){
+ workspace=resolveScope(state.clientScope,workspace);
  if(workspace&&!spaces.includes(workspace))throw Error('Invalid preventive workspace');
  try{
   const revision=state.lastSourceRevision,observation=state.lastSourceObservation;
   if(!validDay(day)||sourceStale||state.active||stage(revision)<0||!validObservation(observation)||observation.revision!==revision||observation.at!==state.lastCompletedAt||observation.at.slice(0,10)>day)return blank(state,day,workspace,'A complete verified fictional source scan is required.');
-  const current=recordsForStage(stage(revision)),canonical=discover(current);
+  const current=scopedRecords(stage(revision),state.clientScope),canonical=discover(current);
   const tasks=state.work.tasks;
   if(tasks.length!==canonical.length||new Set(tasks.map(t=>t.id)).size!==tasks.length||canonical.some(t=>{const actual=tasks.find(x=>x.id===t.id);return !actual||actual.synthetic!==true||evidenceDigest(actual)!==evidenceDigest(t);}))return blank(state,day,workspace,'The current worklist does not agree with the verified fictional snapshot.');
   const prior=[...(state.experienceObservations||[])].filter(o=>validObservation(o)&&stage(o.revision)<stage(revision)&&o.at.slice(0,10)<=day&&Date.parse(o.at)<=Date.parse(observation.at)).sort((a,b)=>stage(a.revision)-stage(b.revision));
-  const previous=prior.map(o=>({revision:o.revision,groups:observedGroups(recordsForStage(stage(o.revision)),o.at.slice(0,10))}));
+  const previous=prior.map(o=>({revision:o.revision,groups:observedGroups(scopedRecords(stage(o.revision),state.clientScope),o.at.slice(0,10))}));
   const latest=previous.at(-1);
   const currentGroups=observedGroups(current,day);
   const signals=[...currentGroups.values()].map(g=>{
@@ -91,7 +92,7 @@ export function preventiveReport(state,day,{workspace='',sourceStale=false}={}){
   // Disappearance is a comparison signal, never credited as resolution.
   const currentById=new Map(current.map(r=>[r.workspace+'|'+r.id,r]));
   const noLongerFlagged=latest?[...latest.groups.values()].filter(g=>!currentGroups.has(g.key)).map(g=>({id:g.key,workspace:g.workspace,kind:g.kind,title:g.title,baselineRevision:latest.revision,previousRecordIds:unique(g.records.map(r=>r.id)),currentSource:g.records.map(r=>({recordId:r.id,status:currentById.get(r.workspace+'|'+r.id)?.status??'not_present'})),interpretation:'No longer flagged by this demonstration rule; not confirmed resolved or recovered.'})):[];
-  const byWorkspace=spaces.map(w=>({workspace:w,...summarizeRecords(current.filter(r=>r.workspace===w),signals.filter(s=>s.workspace===w))}));
+  const byWorkspace=spaces.filter(w=>!state.clientScope||w===state.clientScope).map(w=>({workspace:w,...summarizeRecords(current.filter(r=>r.workspace===w),signals.filter(s=>s.workspace===w))}));
   const result={status:'available',asOf:day,revision,observedAt:observation.at,workspace:'All demo practices',baselineRevision:latest?.revision??null,observedPriorRevisions:previous.map(p=>p.revision),signals,noLongerFlagged,byWorkspace,totals:sumTotals(byWorkspace),qualification,requiresReview:true,execution:'disabled'};
   return scopePrevention(result,workspace);
  }catch{return blank(state,day,workspace,'The fictional source or history could not be validated.');}
