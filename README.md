@@ -1,14 +1,16 @@
 # RCM Intelligence Agent
 
-An early open-source prototype for preventive healthcare revenue cycle operations: discover billing work, prioritize deadlines and financial exposure, propose evidence-linked next actions and record human decisions.
+**Version 1.0.0 — first runnable open-source prototype**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+
+**New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
 
 ## Try the simulator
 
 Requires Node.js 20+; the standard demo uses no dependencies, API key or paid service.
 
 ```sh
-npm test
-npm run serve
+npm run verify
+npm start
 ```
 
 Open http://127.0.0.1:4173 for the agent console. Select **Discover & scan** to read an independent, fictional billing worklist, group related rejections and inspect evidence. Open the original synthetic portal at http://127.0.0.1:4173/portal. Review proposals with a rationale, filter by fictional practice, and export the recent activity log. Data is fictional. The management console uses the local durable runtime, not browser storage.
@@ -29,13 +31,13 @@ The optional model demo makes one **billable** request only with `ENABLE_PAID_AI
 
 ## Boundaries
 
-No real payer policy retrieval, scheduled background execution, actual claim or payment actions, live EHR integration or production credential storage. Workspace filtering is **not** security isolation; local audit history is **not** tamper-proof. This is not a HIPAA-compliant product and must never ingest real patient data. Do not run it against SimplePractice or any real site without written authorization and applicable agreements.
+No real payer policy retrieval, unattended cloud scheduling, actual claim or payment actions, live EHR integration or production credential storage. Local synthetic scheduling runs only while the enabled server is active. Workspace filtering is **not** security isolation; local audit history is **not** tamper-proof. This is not a HIPAA-compliant product and must never ingest real patient data. Do not run it against SimplePractice or any real site without written authorization and applicable agreements.
 
 See [architecture](docs/ARCHITECTURE.md) and [security boundaries](docs/SECURITY.md) for the roadmap and limitations.
 
 ## Contributing
 
-Use fictional fixtures only. Explain the workflow and add a reproducible test. Never submit PHI, credentials, private client materials or protected software assets. Open an issue for proposals or defects. License: MIT.
+Read [contributing guidelines](CONTRIBUTING.md). Use fictional fixtures only. Explain the workflow and add a reproducible test. Never submit PHI, credentials, private client materials or protected software assets. Open an issue for proposals or defects. License: MIT.
 
 ## Version 0.3.0 — durable runtime and scheduler
 

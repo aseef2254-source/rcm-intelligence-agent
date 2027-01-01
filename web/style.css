@@ -9,3 +9,5 @@
 #lab-case{max-width:100%;width:min(100%,440px)}#lab-result details{margin-top:12px}#lab-result summary{cursor:pointer}#lab-result .brief-fact{margin:8px 0}#lab-result .detail-body{padding:0}
 #lab-workflow,#lab-case{min-width:0;max-width:100%}#lab-case{width:100%}label:has(#lab-case){min-width:0;max-width:100%;flex:1 1 320px}#lab-result{overflow-wrap:anywhere;padding:0}
 #scenario-panel .detail-body{padding-top:8px}#scenario-panel .detail-body ul{font-size:13px;line-height:1.6}
+
+.quick-start{margin-bottom:18px}.quick-start summary{padding:14px 18px;cursor:pointer;font-weight:650}.quick-start .detail-body{padding-top:0}.quick-start ol{margin-top:0}

@@ -1,0 +1,78 @@
+# Getting started — fictional prototype only
+
+RCM Intelligence Agent 1.0 is a runnable local demonstration of an
+evidence-first billing workflow. It is not a real billing product or an
+autonomous employee. No key, subscription, API usage or dependency download
+is needed for the core simulator after installing Node.js. A desktop computer
+is recommended; the launcher has not been validated on Android.
+
+## 1. Download and open
+
+Download the repository ZIP from the GitHub Code menu, then extract it into
+a folder on your computer. Install Node.js 20 or newer from
+[the official Node.js site](https://nodejs.org/); Node 22 is the tested CI
+target. Do not install or enter real client credentials.
+
+- Windows: double-click `Start-Windows.cmd`. If automatic browser opening
+  fails, open http://127.0.0.1:4173 yourself.
+- macOS/Linux: open a terminal in the extracted folder, then run
+  `npm start -- --open`. Alternatively run `npm start` and open the address
+  above. No `npm install` is necessary for the core demo.
+
+Keep the terminal open; press Ctrl+C when finished. The server is deliberately
+local-only and does not run in the cloud. The Windows launcher source is
+included but Windows execution has not been tested in our Linux CI.
+
+## 2. Try a normal workday
+
+1. Press **Discover & scan**. Twelve synthetic records form nine tasks,
+   of which eight can be reviewed and one is blocked.
+2. Inspect priority, facts, root-cause hypothesis, investigation steps and
+   previous work. The displayed financial exposure is only fictional.
+3. Enter a fictional review rationale and choose **Mark reviewed** or
+   **Return for follow-up**. Returning creates an internal reminder rather
+   than sending a message or resubmitting a claim.
+4. For a single eligible record, **Approve & record marker** writes a
+   non-financial investigation marker into the independent fictional portal.
+   Verify its receipt in Controlled execution or inspect the portal record.
+5. Inspect the daily operations report, audit and six-workflow practice lab.
+6. If a marker is uncertain, **Check receipt** first. An explicit retry uses
+   the same operation ID. Never assume an unknown result is a success.
+
+## 3. Try multiple fictional days
+
+Stop the usual console, then double-click `Replay-Windows.cmd` on Windows
+or run `npm start -- --scenario --open`. The separate replay runs at
+http://127.0.0.1:4174. Click Discover & scan, inspect the task list, then
+Advance workday and scan again. Four scripted snapshots cover January 1,
+2, 4 and 8, 2027. This is a controlled exercise, not real payer responses.
+The replay scheduler is disabled.
+
+## 4. Save, restore and troubleshoot
+
+The normal state lives in `.runtime/state.json` and
+`.runtime/state.json.portal.json`; replay uses `.runtime/scenario.json`
+and `.runtime/scenario.json.portal.json`. These files are ignored by Git.
+Stop the server before copying both files together to another local folder.
+There is no automated backup, cross-file transaction or production recovery
+guarantee. Never upload these files to a public repo.
+
+If start says the port is busy, close the prior instance or set an unused
+port locally. If the normal runtime has a stale lock, verify its owner has
+stopped, then use `npm run agent:recover`. If a replay or portal-ledger lock
+is stale, inspect the local lock with a maintainer; do not delete a live
+process lock. If uncertain about state preservation, make a backup first.
+
+For reviewers: `npm run verify` runs the automated unit/integration tests
+and a separate end-to-end HTTP acceptance walkthrough in a fresh temporary
+directory. Optional Chromium integration is described in the README and
+performed by GitHub Actions. No paid AI call is required.
+
+## What this cannot do yet
+
+No live EHR access, actual insurance verification, claim submission, appeals,
+funds movement, patient communications, real payer policy decisions, cloud
+hosting, or production authorization. The optional AI advisory adapter is
+only mock-tested. Do not enter PHI or private client data. HIPAA readiness,
+applicable agreements, authorized integrations and independent security
+assessment are separate future work.

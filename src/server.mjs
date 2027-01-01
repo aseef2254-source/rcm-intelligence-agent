@@ -13,7 +13,11 @@ const port=Number(process.env.PORT||4173);
 export function makeServer({store=new RuntimeStore(process.env.RCM_RUNTIME_FILE||'.runtime/state.json'),portalStore=new RuntimeStore(store.path+'.portal.json'),enableScheduler=false,scenarioMode=false,adapterFor=origin=>new HttpPortalAdapter(origin),now=()=>new Date().toISOString()}={}){
  if(scenarioMode&&enableScheduler)throw Error('Scenario replay uses manual scans; scheduler disabled');
  const server=createServer(async (req,res)=>{
-  const path=new URL(req.url,'http://localhost').pathname;
+  // All surfaces, not merely mutations, are intentionally loopback-only.
+  if(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!=='127.0.0.1:'+req.socket.localPort){
+   res.writeHead(403,{'Content-Type':'text/plain','Cache-Control':'no-store'});res.end('Local simulator only');return;
+  }
+  let path;try{path=new URL(req.url,'http://127.0.0.1').pathname;}catch{res.writeHead(400);res.end('Invalid request');return;}
   let effectiveNow=now,scenario=null;
   if(scenarioMode&&(path.startsWith('/runtime/api/')||path.startsWith('/portal'))){
    try{scenario=stageInfo((await portalStore.read()).scenarioStage??0);effectiveNow=()=>scenario.date+'T08:00:00.000Z';}
