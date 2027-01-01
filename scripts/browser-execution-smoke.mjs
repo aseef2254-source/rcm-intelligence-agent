@@ -1,4 +1,4 @@
-import {executeApproved} from '../src/execution.mjs';
+import {workflowCycle} from '../src/workflow-cycle.mjs';
 // Real Chromium test of the agent (not merely a browser displaying the console).
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
@@ -113,11 +113,15 @@ try{
  assert.equal(traffic.filter(r=>r.method==='POST').length,1);
  // A second controlled marker proves renamed controls in the revised layout work.
  const revisedState=await store.read();
- const revisedTask=revisedState.work.tasks.find(t=>t.status==='proposed'&&!t.blocked&&t.evidence.length===1);
- assert.ok(revisedTask);
- const revisedToken=revisedState.work.audit.findLast(e=>e.taskId===revisedTask.id&&e.event==='proposal_created').id;
- const revisedResult=await executeApproved({store,adapter,id:revisedTask.id,token:revisedToken,note:'Approved fictional revised-layout marker',now:'2027-01-02T08:00:00Z'});
- assert.equal(revisedResult.kind,'execution_verified');
+ const ready=workflowCycle(revisedState,'2027-01-02').rows.find(r=>r.actions.includes('approve_marker'));
+ assert.ok(ready);
+ await consolePage.locator('#workflow-cycle').getByText(/Case lifecycle and monitoring/).click();
+ await consolePage.getByRole('button',{name:'Open '+ready.taskId,exact:true}).click();
+ await consolePage.locator('#rationale').fill('Approved fictional revised-layout guided marker');
+ await consolePage.getByRole('button',{name:'Guided marker approval',exact:true}).click();
+ await consolePage.waitForFunction(()=>document.querySelector('#executions').textContent.split('Verified marker').length===3,{},{timeout:120000});
+ assert.equal(workflowCycle(await store.read(),'2027-01-02').rows.find(r=>r.taskId===ready.taskId).lane,'marker_verified');
+
  assert.equal((await portalStore.read()).portalReceipts.length,2);
  assert.equal(traffic.filter(r=>r.method==='POST').length,2);
  // Inject ambiguous and unrecognized visible UI in the test fixture only.

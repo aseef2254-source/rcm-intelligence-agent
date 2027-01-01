@@ -1,8 +1,12 @@
 # RCM Intelligence Agent
 
-**Version 2.2.0 — semantic browser operation**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
+**Version 2.3.0 — guided end-to-end fictional workflow lifecycle**, focused on preventive revenue cycle operations. Discover fictional billing work, prioritize deadlines and illustrative exposure, propose evidence-linked investigations, record decisions and verified simulator-only markers.
 
 **New to coding?** Read [Getting started](docs/GETTING_STARTED.md). Windows launchers are included; desktop use is recommended. See [release notes](docs/RELEASE_1_0.md).
+
+## Guided workflow lifecycle (v2.3)
+
+Run a managed shift, open a case from the lifecycle panel, and inspect its evidence and investigative advice. Guided approval is available only for a current, exact-scope, independently checked offline recommendation aligned with the risk-based decision; a conflicting recommendation, quality hold, dependency, stale source or pending receipt blocks guided approval. A human can approve an internal review or a single-record fictional marker, or return the proposal for more evidence. The action token binds the source revision, generation, proposal, evidence, quality checks and allowed decisions; the locked action re-reads each record and source revision before proceeding. The existing execution journal independently verifies receipts; uncertain writes require manual recovery. Case state is derived from durable events, including returned-work reminders, reviewed-case source monitoring, changed-source reopening and historical retirement. No marker, review or retirement proves resolution or recovery. Legacy manual proposal controls remain available for operator-led review. No actual claim submission, appeal, payer contact, payment posting or client-system action is enabled.
 
 ## Semantic browser operation (v2.2)
 

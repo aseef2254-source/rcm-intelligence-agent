@@ -1,3 +1,4 @@
+import {applyWorkflowDecision} from './workflow-cycle.mjs';
 import {policyCases,investigatePolicy,acknowledgePolicyReview} from './policy-knowledge.mjs';
 import {adaptiveCases,runAdaptiveCase} from './adaptive-workflow.mjs';
 import {validStrategy,validCapacity} from './operations-manager.mjs';
@@ -67,12 +68,15 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    if(!Number.isSafeInteger(data.stage))throw error(400,'Current stage required');
    try{scenario=await advanceScenario({store,portalStore,expectedStage:data.stage});}catch(e){throw error(409,e.message);}
    now=()=>scenario.date+'T08:00:00.000Z';kind='scenario_advanced';
-  }else if(scenario&&['/runtime/api/review','/runtime/api/execute','/runtime/api/followup','/runtime/api/investigate'].includes(path)&&(await store.read()).lastSourceRevision!==scenario.revision){throw error(409,'Scan the current scenario stage before reviewing or executing');
+  }else if(scenario&&['/runtime/api/review','/runtime/api/execute','/runtime/api/followup','/runtime/api/investigate','/runtime/api/workflow-decision'].includes(path)&&(await store.read()).lastSourceRevision!==scenario.revision){throw error(409,'Scan the current scenario stage before reviewing or executing');
   }else if(path==='/runtime/api/scan'){
    fields(data,[]);const result=await tick({store,adapter:adapterFor(origin),now:now(),force:true,guard});kind=result.kind;
   }else if(path==='/runtime/api/workload'){
    fields(data,['workspace','limit','strategy']);if(!validWorkspace(data.workspace??'')||!validCapacity(data.limit??12)||!validStrategy(data.strategy??'priority'))throw error(400,'Invalid simulated workload scope or limit');
    const result=await runDailyWork({store,adapter:adapterFor(origin),now:now(),workspace:data.workspace??'',limit:data.limit??12,strategy:data.strategy??'priority',guard});kind=result.kind;
+  }else if(path==='/runtime/api/workflow-decision'){
+   fields(data,['id','token','decision','note']);
+   try{const result=await applyWorkflowDecision({store,adapter:adapterFor(origin),id:data.id,token:data.token,decision:data.decision,note:data.note,now:now(),guard:reviewGuard});kind=result.kind;}catch(e){if(/Invalid workflow decision/.test(e.message))throw error(400,e.message);if(/Stale|ineligible|quality hold/i.test(e.message))throw error(409,'Workflow evidence or approval is no longer current; refresh before proceeding.');throw e;}
   }else if(path==='/runtime/api/investigate'){
    fields(data,['id','investigationToken']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.investigationToken))throw error(400,'Task and current investigation token required');
