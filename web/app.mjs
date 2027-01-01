@@ -14,7 +14,7 @@ async function mutate(path,payload){
  catch(e){notify(e.message);}finally{mutating=false;setButtons();if(snapshot){renderAttachment();renderPilotGuide();}}
 }
 async function refresh(silent=false){
- if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.attachment,data.security,data.readiness,data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt,data.prevention,data.operations,data.workflowCycle,data.workloadRuns,data.activeWorkload])!==JSON.stringify([snapshot?.attachment,snapshot?.security,snapshot?.readiness,snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt,snapshot?.prevention,snapshot?.operations,snapshot?.workflowCycle,snapshot?.workloadRuns,snapshot?.activeWorkload]);snapshot=data;if(changed){render();if(data.clientScope)loadReport();}else setButtons();}}
+ if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.attachment,data.security,data.replica,data.readiness,data.scenario,data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt,data.prevention,data.operations,data.workflowCycle,data.workloadRuns,data.activeWorkload])!==JSON.stringify([snapshot?.attachment,snapshot?.security,snapshot?.replica,snapshot?.readiness,snapshot?.scenario,snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt,snapshot?.prevention,snapshot?.operations,snapshot?.workflowCycle,snapshot?.workloadRuns,snapshot?.activeWorkload]);snapshot=data;if(changed){render();if(data.clientScope)loadReport();}else setButtons();}}
  catch(e){if(!silent||!snapshot)notify(e.message);}finally{fetching=false}
 }
 function render(){
@@ -294,7 +294,20 @@ function renderReadiness(){
  $('readiness-checks').replaceChildren(...r.tests.map(x=>el('p',(x.pass?'Passed · ':'Pending · ')+x.label,'meta')));
  $('readiness-requirements').replaceChildren(...r.externalRequirements.map(x=>el('p','Not verified · '+x.label+' — '+x.evidence,'meta')));
 }
-function renderAttachment(){renderReadiness();const a=snapshot?.attachment;$('attachment-panel').hidden=!a;if(!a)return;$('attachment-state').textContent='Connection: '+a.state+(a.reason?' · '+a.reason:'')+' · Read-only';const supervisor=snapshot.security?.role==='supervisor';$('attach-browser').disabled=!supervisor||snapshot.security.stopped||a.state!=='waiting'||mutating;$('detach-browser').disabled=!supervisor||!['attached','blocked'].includes(a.state)||mutating;}
+function renderReplica(){
+ const r=snapshot?.replica;$('replica-workday').hidden=!r;if(!r)return;
+ $('replica-run').disabled=mutating||snapshot.attachment?.state!=='attached'||snapshot.security?.stopped||snapshot.security?.role==='viewer';
+ $('replica-summary').textContent=r.status==='ready'?r.summary+' · '+r.qualification:r.reason;
+ const box=$('replica-items');box.replaceChildren();
+ for(const item of r.items){
+  const details=el('details');details.append(el('summary',item.priority+' · '+item.title+' · '+item.owner),el('p',item.priorityReason,'meta'),el('p','Work performed: '+item.workPerformed.replaceAll('_',' ')+' · '+item.nextAction));
+  const note=el('p',item.note,'callout');details.append(el('h4','Draft work note'),note);
+  if(item.messageDraft){const textarea=el('textarea');textarea.readOnly=true;textarea.rows=6;textarea.value=item.messageDraft;textarea.setAttribute('aria-label','Unsent review draft for '+item.taskId);details.append(el('h4','Unsent message draft'),textarea);}
+  const b=button('Inspect evidence','secondary',()=>{selected=item.taskId;render();$('detail').scrollIntoView({block:'start'});});details.append(b);box.append(details);
+ }
+}
+$('replica-run').addEventListener('click',()=>mutate('workload',{workspace:snapshot.clientScope,limit:12,strategy:'portfolio'}));
+function renderAttachment(){renderReplica();renderReadiness();const a=snapshot?.attachment;$('attachment-panel').hidden=!a;if(!a)return;$('attachment-state').textContent='Connection: '+a.state+(a.reason?' · '+a.reason:'')+' · Read-only';const supervisor=snapshot.security?.role==='supervisor';$('attach-browser').disabled=!supervisor||snapshot.security.stopped||a.state!=='waiting'||mutating;$('detach-browser').disabled=!supervisor||!['attached','blocked'].includes(a.state)||mutating;}
 $('attach-browser').addEventListener('click',()=>mutate('browser-attach',{}));
 $('detach-browser').addEventListener('click',()=>mutate('browser-detach',{}));
 function renderPilotGuide(){

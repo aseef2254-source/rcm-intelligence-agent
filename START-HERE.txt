@@ -1,4 +1,4 @@
-RCM INTELLIGENCE AGENT 3.0 — FICTIONAL PRACTICE
+RCM INTELLIGENCE AGENT 3.1 — FICTIONAL PRACTICE
 ================================================
 
 This is a local prototype for learning the revenue-cycle agent workflow.
@@ -32,6 +32,11 @@ If a desktop launcher does not open, use a terminal in the extracted folder:
   node scripts/pilot.mjs
 Optional fresh replay (temporary state, removed on normal exit):
   node scripts/pilot.mjs --fresh
+
+To try the browser-based replica, install the optional Playwright/Chromium
+dependency as described in docs/PILOT_GUIDE.md, then double-click
+Start-Replica-Windows.cmd or use npm run replica. After attaching the dedicated
+fictional browser, choose Run browser workday. See docs/REPLICA_WORKDAY.md.
 
 The default uses a local simulator API (not a real browser-operated EHR).
 Optional read-only attachment to an already-open, manually signed-in fictional

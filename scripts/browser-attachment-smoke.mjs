@@ -43,10 +43,11 @@ try{
  assert.ok(navigations.includes('/portal/worklist/claims/all/page/2'),'must visit second page');
  const run=await ok(post('/runtime/api/workload',{workspace,strategy:'portfolio',limit:12}));
  assert.equal(run.kind,'workload_completed');assert.equal(run.queue.length,5);assert.ok(run.queue.every(q=>q.workspace===workspace&&!q.canExecute));assert.equal(run.executions.length,0);assert.equal(run.readiness.localPilot,'verified-read-only-rehearsal');assert.equal(run.readiness.externalAccessAllowed,false);
+ assert.equal(run.replica.status,'ready');assert.equal(run.replica.items.length,5);assert.equal(run.replica.externalActions,0);assert.ok(run.replica.items.some(x=>x.workflow==='systemic_issue'&&x.messageDraft.includes('possible upstream issue')));
  assert.ok(run.workflowCycle.rows.every(r=>!r.actions.includes('approve_marker')));
  assert.equal((await post('/runtime/api/execute',{})).status,403);
  await ok(post('/runtime/api/scenario-advance',{stage:0}));
- const next=await ok(post('/runtime/api/scan'));assert.equal(next.scenario.stage,1);assert.equal(next.kind,'completed');
+ const next=await ok(post('/runtime/api/scan'));assert.equal(next.scenario.stage,1);assert.equal(next.kind,'completed');assert.equal(next.replica.status,'unavailable');
  assert.equal((await store.read()).lastSourceRevision,'demo-stage-1');
  assert.ok(navigations.includes('/portal/worklist/claims/all'),'must reset known filter');
  assert.ok(navigations.includes('/portal/worklist/claims/all/page/3'),'must visit third revised-layout page');
