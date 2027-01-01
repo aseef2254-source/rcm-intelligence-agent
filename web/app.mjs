@@ -10,11 +10,11 @@ function button(label,cls,fn){const b=el('button',label,cls);b.addEventListener(
 async function request(path,payload){const r=await fetch('/runtime/api/'+path,payload===undefined?{method:'GET',cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Runtime request failed');return data}
 function setButtons(){for(const id of ['scan','schedule','pause','retry','refresh'])$(id).disabled=mutating||!snapshot||(id==='schedule'&&!snapshot.schedulerEnabled)||(id==='pause'&&!snapshot.schedule.intervalMs);}
 async function mutate(path,payload){
- if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
+ if(mutating)return;mutating=true;generation++;setButtons();try{snapshot=await request(path,payload);render();loadReport();notify(({completed:'Synthetic scan completed.',review_recorded:'Review recorded. No external action.',schedule_enabled:'Local schedule enabled.',schedule_paused:'Schedule paused.',execution_verified:'Simulator marker verified.',execution_uncertain:'Result uncertain. Inspect the execution receipt.',followup_rescheduled:'Internal reminder updated; no external action.',retry_reset:'Retry reset. Use Discover & scan to resume.',retry_wait:'Partial progress saved; retry pending.',failed:'Review the failed run in Agent status.'})[snapshot.kind]||snapshot.kind);}
  catch(e){notify(e.message);}finally{mutating=false;setButtons()}
 }
 async function refresh(silent=false){
- if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.queue,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt])!==JSON.stringify([snapshot?.queue,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt]);snapshot=data;if(changed)render();else setButtons();}}
+ if(fetching||mutating)return;fetching=true;const started=generation;try{const data=await request('status');if(!mutating&&started===generation){const changed=JSON.stringify([data.queue,data.executions,data.alerts,data.audit,data.schedule,data.active,data.lastCompletedAt])!==JSON.stringify([snapshot?.queue,snapshot?.executions,snapshot?.alerts,snapshot?.audit,snapshot?.schedule,snapshot?.active,snapshot?.lastCompletedAt]);snapshot=data;if(changed)render();else setButtons();}}
  catch(e){if(!silent||!snapshot)notify(e.message);}finally{fetching=false}
 }
 function render(){
@@ -70,13 +70,19 @@ function render(){
    const history=el('details');history.append(el('summary','Recent task history'));const list=el('ul');for(const e of m.recentHistory)list.append(el('li',e.at.slice(0,10)+' · '+e.event.replaceAll('_',' ')+' — '+e.note));history.append(list,el('p',m.qualification,'meta'));b.append(history);
   }
   if(t.blocked||t.status==='awaiting_followup')b.append(el('p','Waiting for new source evidence. No external follow-up is performed.','callout'));
+  else if(t.executionPending)b.append(el('p','Execution awaiting verification. Inspect Controlled execution before reviewing.','callout'));
   else if(t.status==='proposed'){
    const key=t.id+':'+t.reviewToken;const l=el('label','Review rationale (synthetic only)');l.htmlFor='rationale';const note=el('textarea');note.id='rationale';note.maxLength=500;note.rows=3;note.placeholder='Record why you approved or returned this proposal.';note.value=drafts.get(key)||'';note.addEventListener('input',()=>drafts.set(key,note.value));b.append(l,note);
    const actions=el('div',null,'actions');const decide=decision=>{if(!note.value.trim()){notify('A review rationale is required.');note.focus();return;}mutate('review',{id:t.id,decision,note:note.value,reviewToken:t.reviewToken})};
    actions.append(button('Mark reviewed','primary',()=>decide('approve')),button('Return for follow-up','secondary',()=>decide('return')));b.append(actions);
+   if(t.canExecute){b.append(el('h4','Controlled simulator action'),el('p','Record an internal investigation marker for '+t.evidence[0].recordId+'. No claim status, payment, diagnosis or coverage changes.','meta'),button('Approve & record marker','secondary',()=>{if(!note.value.trim()){notify('Enter a review rationale first.');return;}mutate('execute',{id:t.id,note:note.value,reviewToken:t.reviewToken});}));}
   }else b.append(el('p','Run the synthetic scan to prepare a proposal.','meta'));
   $('detail').append(b);if(focused)$(focused)?.focus();
  }
+ const actionsLog=$('executions');actionsLog.replaceChildren();const executions=(snapshot.executions||[]).filter(j=>!scope||j.workspace===scope).slice().reverse();
+ if(!executions.length)actionsLog.append(el('p','No simulator actions recorded. Approve a single-record proposal to record an investigation marker.','empty'));
+ for(const j of executions){const row=el('div',null,'callout');const a=el('a',j.recordId);a.href='/portal/record/'+encodeURIComponent(j.recordId);row.append(el('strong',j.status==='verified'?'Verified marker':'Receipt verification required'),el('p',j.workspace+' · '+j.operationId,'meta'),a);
+ if(j.status!=='verified'){const controls=el('div',null,'actions');controls.append(button('Check receipt','secondary',()=>mutate('execution-recover',{operationId:j.operationId,mode:'verify'})),button('Retry same approved marker','secondary',()=>mutate('execution-recover',{operationId:j.operationId,mode:'retry'})));row.append(controls);}else if(!j.reviewApplied)row.append(el('p','Historical receipt verified; current proposal left unchanged.','meta'));actionsLog.append(row);}
  $('audit').replaceChildren();const logs=snapshot.audit.filter(a=>!scope||a.workspace===scope).slice().reverse();
  if(!logs.length)$('audit').append(el('p','Run a scan to create the first audit entries.','empty'));
  for(const a of logs){const row=el('div',null,'audit-row');const first=el('div',a.event.replaceAll('_',' '));first.append(el('small',a.at));const second=el('div',a.taskId);second.append(el('small',a.workspace+' · '+a.actor));row.append(first,second,el('div',a.note));$('audit').append(row)}

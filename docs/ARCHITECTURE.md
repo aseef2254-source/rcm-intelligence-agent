@@ -68,3 +68,15 @@ progression does not write duplicate events. The local API exposes only a
 specific reschedule operation with a rationale and current token; no
 external action interface is introduced. Existing snapshots are upgraded
 on successful scans; malformed persisted reminder tokens fail closed.
+
+### Controlled execution (v0.7)
+
+A local supervisor approves a single synthetic proposal with its current audit
+token. The execution journal is saved before any write. Only the exact allowlisted
+marker command with matching task evidence fingerprint is accepted by the
+separate portal receipt ledger. Operation IDs are idempotency keys. The runtime
+verifies a receipt independently instead of relying on the mutation response;
+unknown outcomes are persisted and recovered manually, not by scheduled scans.
+Current proposed evidence is rechecked before recording a marker and before
+applying review; historical receipts do not approve later evidence. The two
+local files are separate durability boundaries, not a distributed transaction.

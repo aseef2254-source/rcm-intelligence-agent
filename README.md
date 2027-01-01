@@ -155,3 +155,32 @@ remains in the ignored runtime file.
   12 per-task events shown on open tasks. This is deterministic workflow
   memory, not a trained model, continuous unattended cloud worker or a
   production patient-level database.
+
+## Version 0.7.0 — controlled simulator execution
+
+The first supported execution is **recording an internal investigation marker**
+on one fictional portal record. In the console, select an unblocked single-record
+proposal, enter a fictional rationale, and click **Approve & record marker**.
+This is an explicit approval; scheduled scans never perform writes.
+Grouped work and blocked dependencies are not eligible.
+
+The agent verifies the source identity, workspace and exact evidence fingerprint,
+persists a unique approved intent, invokes the loopback simulator's restricted
+marker endpoint, then independently reads the receipt. Only a matching receipt
+marks the proposal reviewed. Open the portal record to see its marker count.
+The portal uses a separate local ledger (runtime filename plus
+`.portal.json`), and the claim's source fields and amount remain unchanged.
+
+If a response is lost, the journal shows an uncertain operation. **Check receipt**
+does not write; **Retry same approved marker** reuses its operation ID, first
+checks the receipt and then revalidates the current approved source. If the source
+changed, recovery will not approve the new proposal. An unresolved operation
+blocks further execution and ordinary review for that task. No automatic retry
+or rollback is performed; markers are append-only for auditability.
+
+The local HTTP adapter performs the action; the optional real Chromium test
+exercises the console approval and inspects the marker in the rendered portal.
+The browser-reading adapter itself remains read-only. There is no live billing
+system connection, patient data, claim submission, payer communication, payment
+posting, or autonomous clinical/financial action. Keep both local state files
+together for recovery; neither should be committed or used for production data.

@@ -52,3 +52,11 @@ Do not enter real patient communications or clinical/financial records.
 Reminder dates, notes and reviews are not proof of sending a message, verified
 payer policy or resolving a claim. The local file is not an authenticated,
 encrypted, multi-tenant production database.
+
+v0.7 permits one fictional, append-only internal marker after explicit supervisor
+approval. The marker endpoint requires local origin, exact structured command,
+matching persisted intent and source identity; it cannot accept arbitrary text,
+change claims or send messages. Local origin is not authentication; this is not
+production authorization. Uncertain writes require receipt verification before
+retrying the same operation ID. No automatic rollback or live-system adapter is
+provided. Preserve both runtime and portal files; do not publish either.

@@ -23,9 +23,13 @@ try{
  await page.waitForFunction(()=>document.querySelector('#pending').textContent==='8');
  await page.getByRole('heading',{name:'Root-cause hypothesis'}).waitFor();
  await page.getByRole('heading',{name:'Payer policy — unverified'}).waitFor();
- await page.locator('#rationale').fill('Reviewed fictional evidence.');await page.getByRole('button',{name:'Mark reviewed'}).click();
+ await page.getByRole('button',{name:/Unsubmitted claim: verify filing deadline/}).click();
+ await page.locator('#rationale').fill('Reviewed fictional evidence.');await page.getByRole('button',{name:'Approve & record marker'}).click();
  await page.waitForFunction(()=>document.querySelector('#pending').textContent==='7');
- await page.reload();await page.waitForFunction(()=>document.querySelector('#pending').textContent==='7');
+ await page.waitForFunction(()=>document.querySelector('#executions').textContent.includes('Verified marker'));
+ await page.goto(origin+'/portal/record/SIM-101');assert.equal(await page.locator('[data-marker-count]').textContent(),'1');
+ await page.goto(origin);await page.waitForFunction(()=>document.querySelector('#pending').textContent==='7');
+ await page.waitForFunction(()=>document.querySelector('#executions').textContent.includes('Verified marker'));
  await page.locator('#report-date').fill('2027-01-01');await page.getByRole('button',{name:'Generate report'}).click();
  await page.waitForFunction(()=>[...document.querySelectorAll('#report-content .report-grid > div')].some(x=>x.textContent==='Approved reviews1'));
  await page.waitForFunction(()=>document.querySelectorAll('#sources a').length===5);

@@ -1,3 +1,4 @@
+import {operationIdValid,validCommand} from './execution-contract.mjs';
 import {validateRecord} from './discovery.mjs';
 const ID=/^SIM-[0-9]{3,6}$/;
 // Only the original loopback simulator is supported. Never accept a live EHR URL.
@@ -14,6 +15,18 @@ export class HttpPortalAdapter{
   const r=await this.fetch(this.origin+path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(5000)});
   if(!r.ok)throw Error('Synthetic portal returned '+r.status);
   if(r.headers.get('x-rcm-simulation')!=='synthetic-v1')throw Error('Simulator identity not verified');
+  return r.json();
+ }
+ async readReceipt(operationId){
+  if(!operationIdValid(operationId))throw Error('Invalid operation ID');
+  const r=await this.fetch(this.origin+'/portal/api/receipts/'+operationId,{method:'GET',redirect:'error',signal:AbortSignal.timeout(5000)});
+  if(r.headers.get('x-rcm-simulation')!=='synthetic-v1')throw Error('Simulator identity not verified');
+  if(r.status===404)return null;if(!r.ok)throw Error('Receipt lookup failed');return r.json();
+ }
+ async recordMarker(command){
+  if(!validCommand(command))throw Error('Invalid marker command');
+  const r=await this.fetch(this.origin+'/portal/api/markers',{method:'POST',headers:{'Content-Type':'application/json',Origin:this.origin},body:JSON.stringify(command),redirect:'error',signal:AbortSignal.timeout(5000)});
+  if(!r.ok||r.headers.get('x-rcm-simulation')!=='synthetic-v1')throw Error('Marker response not verified');
   return r.json();
  }
  async listIds(){const data=await this.get('/portal/api/worklist');if(!Array.isArray(data.ids)||data.ids.length>1000)throw Error('Invalid worklist');return data.ids.map(exactRecordId);}

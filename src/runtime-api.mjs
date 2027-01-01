@@ -1,4 +1,6 @@
 import {configureSchedule,tick,retryFailed,reviewPersisted,reschedulePersisted} from './runtime.mjs';
+import {executeApproved,recoverExecution} from './execution.mjs';
+import {operationIdValid} from './execution-contract.mjs';
 import {summarize} from './monitor.mjs';
 import {dailyReport} from './operations-report.mjs';
 import {PRIMARY_SOURCES} from './policy-research.mjs';
@@ -39,6 +41,14 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
    fields(data,['id','decision','note','reviewToken']);
    if(typeof data.id!=='string'||!['approve','return'].includes(data.decision)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500||!Number.isSafeInteger(data.reviewToken))throw error(400,'Task, review token, decision and synthetic rationale required');
    await reviewPersisted(store,data.id,'Demo supervisor',data.decision,data.note,now(),data.reviewToken);kind='review_recorded';
+  }else if(path==='/runtime/api/execute'){
+   fields(data,['id','note','reviewToken']);
+   if(typeof data.id!=='string'||!Number.isSafeInteger(data.reviewToken)||typeof data.note!=='string'||!data.note.trim()||data.note.length>500)throw error(400,'Task, current proposal token and rationale required');
+   const result=await executeApproved({store,adapter:adapterFor(origin),id:data.id,token:data.reviewToken,note:data.note,now:now()});kind=result.kind;
+  }else if(path==='/runtime/api/execution-recover'){
+   fields(data,['operationId','mode']);
+   if(!operationIdValid(data.operationId)||!['verify','retry'].includes(data.mode))throw error(400,'Operation ID and recovery mode required');
+   const result=await recoverExecution({store,adapter:adapterFor(origin),operationId:data.operationId,mode:data.mode,now:now()});kind=result.kind;
   }else if(path==='/runtime/api/followup'){
    fields(data,['id','due','note','token']);
    if(typeof data.id!=='string'||!Number.isSafeInteger(data.token)||typeof data.due!=='string'||typeof data.note!=='string')throw error(400,'Task, date, rationale and follow-up token required');
@@ -57,8 +67,8 @@ export async function serveRuntime(req,res,path,{store,adapterFor,now=()=>new Da
   json(res,200,{kind,...await status()});
  }catch(e){
   const message=e.message||'Request failed';
-  const safe=e.status?message:/locked|proposal|retry|stale/i.test(message)?message:'Runtime action failed; retained saved state';
-  json(res,e.status||(/locked|proposal|retry|stale/i.test(message)?409:500),{error:safe});
+  const safe=e.status?message:/locked|proposal|retry|stale|execution/i.test(message)?message:'Runtime action failed; retained saved state';
+  json(res,e.status||(/locked|proposal|retry|stale|execution/i.test(message)?409:500),{error:safe});
  }
  return true;
 }

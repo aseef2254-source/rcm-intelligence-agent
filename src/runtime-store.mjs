@@ -3,11 +3,14 @@ import { mkdir, readFile, open, rename, unlink } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {validFollowup,needsFollowup} from './followup.mjs';
+import {validJournal,commandOf,validCommand,receiptMatches} from './execution-contract.mjs';
 const FORMAT=1;
 export function emptyRuntime(){return {format:FORMAT,work:{tasks:[],audit:[]},active:null,runs:[],schedule:{intervalMs:null,nextRunAt:null},lastCompletedAt:null};}
 function check(state){
  if(!state||state.format!==FORMAT||!Array.isArray(state.work?.tasks)||!Array.isArray(state.work?.audit)||!Array.isArray(state.runs)||!state.schedule||state.work.tasks.some(t=>t.synthetic!==true))throw Error('Invalid synthetic runtime snapshot');
  if(state.work.tasks.some(t=>t.followup!==undefined&&(!validFollowup(t.followup)||!needsFollowup(t)||!state.work.audit.some(e=>e.id===t.followup.token&&e.taskId===t.id&&e.workspace===t.workspace&&['followup_scheduled','followup_rescheduled'].includes(e.event)&&e.due===t.followup.due))))throw Error('Invalid follow-up snapshot');
+ if(state.executions!==undefined&&(!Array.isArray(state.executions)||state.executions.some(j=>!validJournal(j))||new Set(state.executions.map(j=>j.operationId)).size!==state.executions.length))throw Error('Invalid execution journal');
+ if(state.portalReceipts!==undefined&&(!Array.isArray(state.portalReceipts)||state.portalReceipts.some(r=>!validCommand(commandOf(r))||!receiptMatches(r,commandOf(r)))||new Set(state.portalReceipts.map(r=>r.operationId)).size!==state.portalReceipts.length))throw Error('Invalid portal receipt ledger');
  if(state.active&&(!Array.isArray(state.active.ids)||!Array.isArray(state.active.records)))throw Error('Invalid run checkpoint');
  return state;
 }
